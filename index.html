@@ -1,317 +1,561 @@
 <!doctype html>
+<html lang="fa" dir="rtl">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>اطلس اماکن تاریخ اسلام</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="vendor/maplibre-gl-5.6.0.css">
+<link rel="stylesheet" href="quickwin/vendor/maplibre-gl-5.6.0.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Amiri:wght@400;700&display=swap">
+<!-- Non-blocking: if Google Fonts hangs, the page still renders with system fonts (task 13 cause). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Amiri:wght@400;700&display=swap" media="print" onload="this.media='all'">
 <style>
-/* Layout: full-bleed night globe; a manuscript-like side panel on the right (bottom sheet on phones). Deliberately single dark theme. */
+/* Site v0 (task 10). Data: site/data/*.json built by scripts/build_geojson.py from data/pilot/merged.json.
+   Base layers (land, al-Thurayya roads) are shared with the quick-win preview in site/quickwin/.
+   Deliberately a single dark theme: a night globe with a manuscript-like panel. */
 :root {
   color-scheme: dark;
-  --sky: #0b1018;
-  --sea: #0f1a26;
-  --land: #1c2530;
-  --border: #33414f;
-  --panel: #121a24;
-  --ink: #e9e3d6;
-  --muted: #9aa6b2;
-  --gold: #d9a84e;
-  --lapis: #5b8fd6;
-  --road: #4a5868;
-  --dot: #8fa3b8;
-  --warn: #e0875a;
+  --sky: #0b1018; --sea: #0f1a26; --land: #1c2530; --border: #33414f; --panel: #121a24;
+  --ink: #e9e3d6; --muted: #9aa6b2; --gold: #d9a84e; --lapis: #5b8fd6; --road: #3d4a58;
+  --dot: #8fa3b8; --warn: #e0875a; --ok: #8cc59a;
   --font-ui: "Vazirmatn", "Tahoma", system-ui, sans-serif;
   --font-ar: "Amiri", "Traditional Arabic", "Times New Roman", serif;
 }
-html, body { height: 100%; }
-body { background: var(--sky); color: var(--ink); font-family: var(--font-ui); font-size: 14px; overflow: hidden; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--sky); color: var(--ink); font: 14px/1.6 var(--font-ui); overflow: hidden; }
 #map { position: fixed; inset: 0; }
 .panel {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100%;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border-left: 1px solid var(--border);
-  display: flex; flex-direction: column; gap: 18px; overflow-y: auto;
-  padding-block: calc(20px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-bottom, 0px));
-  padding-left: max(18px, env(safe-area-inset-left, 0px));
-  padding-right: max(18px, env(safe-area-inset-right, 0px));
-  direction: rtl; z-index: 5;
+  position: fixed; top: 0; right: 0; bottom: 0; width: 400px; max-width: 100%; z-index: 5;
+  background: color-mix(in srgb, var(--panel) 95%, transparent); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 16px; overflow-y: auto;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px))
+           calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
 }
-h1 { margin: 0; font-size: 22px; font-weight: 700; text-wrap: balance; }
-h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; }
-h2 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--gold); letter-spacing: .04em; }
-.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--warn);
-  border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); border-radius: 4px; padding: 3px 8px; }
-p { margin: 0; line-height: 1.8; color: var(--muted); }
-.legend { display: grid; gap: 6px; font-size: 13px; }
-.legend span { display: inline-block; width: 22px; vertical-align: middle; margin-left: 8px; }
-.sw-route { height: 3px; background: var(--gold); }
-.sw-dash { height: 0; border-top: 3px dashed var(--gold); }
-.sw-road { height: 1px; background: var(--road); }
-.sw-dot { width: 8px !important; height: 8px; border-radius: 50%; background: var(--dot); margin-left: 22px !important; }
-ol.stations { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-ol.stations button {
-  width: 100%; text-align: right; background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer;
-  display: grid; grid-template-columns: 28px 1fr auto; align-items: baseline; gap: 8px; padding: 7px 6px; border-radius: 4px;
-}
-ol.stations button:hover, ol.stations button:focus-visible { background: color-mix(in srgb, var(--gold) 12%, transparent); outline: none; }
-ol.stations button[aria-current="true"] { background: color-mix(in srgb, var(--gold) 20%, transparent); }
-.num { font-variant-numeric: tabular-nums; color: var(--gold); font-size: 12px; }
-.ar { font-family: var(--font-ar); color: var(--muted); font-size: 15px; }
-.date { grid-column: 2 / 4; font-size: 12px; color: var(--muted); }
-.disputed .num::after { content: "؟"; }
-.panel { box-sizing: border-box; }
 .panel > * { flex-shrink: 0; min-width: 0; }
-.badge { flex-wrap: wrap; }
-.detail { border-top: 1px solid var(--border); padding-top: 14px; min-height: 60px; }
-.detail .ar { font-size: 20px; color: var(--ink); }
-.status { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 13px; }
-.status b { font-weight: 500; font-variant-numeric: tabular-nums; }
-.ok { color: #8cc59a; } .run { color: var(--gold); } .todo { color: var(--muted); }
-footer { margin-top: auto; font-size: 11px; color: var(--muted); line-height: 1.7; }
-footer a { color: var(--lapis); }
-.toggle { display: none; }
-.mk { display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
-.mk i { width: 9px; height: 9px; border-radius: 50%; background: var(--jc, var(--gold)); border: 2px solid var(--sky); }
-.mk b { font: 500 12px var(--font-ui); color: var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent);
-  border: 1px solid var(--jc, var(--gold)); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
-.lo .mk:not(.key) b { display: none; }
-.maplibregl-popup-content { background: var(--panel); color: var(--ink); font-family: var(--font-ui); direction: rtl; border: 1px solid var(--border); }
-.maplibregl-popup-tip { border-top-color: var(--panel) !important; border-bottom-color: var(--panel) !important; }
-.maplibregl-popup-close-button { color: var(--muted); }
-.pop-ar { font-family: var(--font-ar); font-size: 18px; }
-.pop-tr { color: var(--muted); font-size: 12px; direction: ltr; text-align: right; }
-.maplibregl-ctrl-attrib { display: none; }
-@media (max-width: 720px) {
-  .panel { top: auto; height: 46%; width: 100%; border-left: 0; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; }
-  .panel.collapsed { height: auto; overflow: hidden; }
-  .panel.collapsed > :not(.head) { display: none; }
-  .toggle { display: inline-block; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer; }
-}
+h1 { margin: 0; font-size: 21px; font-weight: 700; text-wrap: balance; }
+h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+h2 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--gold); }
+h3 { margin: 2px 0 6px; font-size: 17px; text-wrap: balance; }
+p { margin: 0 0 8px; color: var(--muted); }
+button { font: inherit; color: inherit; }
+a { color: var(--lapis); }
+.draft { font-size: 12px; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); border-radius: 4px; padding: 3px 8px; display: inline-block; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.tabs button { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 14px; font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.tabs button { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 14px; font-size: 12px; padding: 3px 10px; cursor: pointer; }
 .tabs button[aria-pressed="true"] { border-color: var(--jc); color: var(--ink); background: color-mix(in srgb, var(--jc) 22%, transparent); }
 .tabs i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--jc); margin-left: 6px; }
-.detail h3 { margin: 4px 0 6px; font-size: 16px; }
-.detail .meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-.detail .disp { font-size: 13px; line-height: 1.8; background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 6px; padding: 6px 10px; margin: 8px 0; color: var(--ink); }
+ol.stations { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 1px; max-height: 34vh; overflow-y: auto; }
+ol.stations button { width: 100%; text-align: right; background: none; border: 0; cursor: pointer; border-radius: 4px; padding: 6px;
+  display: grid; grid-template-columns: 26px 1fr; gap: 0 8px; }
+ol.stations button:hover, ol.stations button:focus-visible { background: color-mix(in srgb, var(--gold) 12%, transparent); outline: none; }
+ol.stations button[aria-current="true"] { background: color-mix(in srgb, var(--gold) 22%, transparent); }
+.num { color: var(--gold); font-size: 12px; font-variant-numeric: tabular-nums; grid-row: span 2; }
+.sub { font-size: 12px; color: var(--muted); }
+.detail { border-top: 1px solid var(--border); padding-top: 14px; }
+.back { background: none; border: 0; color: var(--lapis); cursor: pointer; padding: 0; font-size: 12px; margin-bottom: 6px; }
+.ar { font-family: var(--font-ar); }
+.title-ar { font-family: var(--font-ar); font-size: 20px; color: var(--muted); }
+.meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.badge { font-size: 11px; border-radius: 10px; padding: 1px 8px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.badge.certain { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.badge.probable { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+.badge.approximate, .badge.disputed, .badge.unknown { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.placebox { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.placebox button.pl { background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); font-weight: 500; text-align: right; }
+.placebox button.pl:hover { color: var(--gold); }
+details { font-size: 12px; color: var(--muted); }
+details summary { cursor: pointer; color: var(--lapis); }
+.disp { font-size: 13px; background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 6px; padding: 6px 10px; margin: 8px 0; }
 .nar { border-top: 1px dashed var(--border); padding: 10px 0; }
 .nar .src { font-size: 12px; color: var(--gold); }
 .nar .src span { color: var(--muted); }
-.nar .src .vok { color: #8cc59a; } .nar .src .vno { color: var(--warn); }
-.nar .ar { display: block; color: var(--ink); font-size: 18px; line-height: 1.9; margin: 4px 0; }
-.nar .fa { font-size: 13px; line-height: 1.8; color: var(--ink); opacity: .9; }
-.sw-blue { height: 3px; background: var(--lapis); }
-.sw-red { height: 0; border-top: 3px dashed var(--warn); }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.vok { color: var(--ok) !important; } .vno { color: var(--warn) !important; }
+.nar .text { display: block; font-family: var(--font-ar); font-size: 18px; line-height: 1.9; margin: 4px 0; }
+.nar .fa { font-size: 13px; opacity: .92; }
+ul.sources { margin: 0; padding: 0 16px 0 0; font-size: 12px; color: var(--muted); }
+ul.sources li { margin-bottom: 4px; }
+ul.events { list-style: none; margin: 4px 0; padding: 0; }
+ul.events button { background: none; border: 0; padding: 3px 0; cursor: pointer; color: var(--lapis); text-align: right; }
+.legend { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-block; width: 22px; vertical-align: middle; margin-left: 8px; }
+.sw { height: 3px; background: var(--jc); }
+.sw-dash { height: 0; border-top: 2px dashed var(--muted); }
+.sw-road { height: 1px; background: var(--road); }
+.sw-area { height: 12px; border: 1px dashed var(--muted); border-radius: 50%; background: color-mix(in srgb, var(--muted) 15%, transparent); }
+footer { margin-top: auto; font-size: 11px; color: var(--muted); }
+.mk { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; background: none; border: 0; padding: 0; }
+.mk i { width: 10px; height: 10px; border-radius: 50%; background: var(--jc); border: 2px solid var(--sky); }
+.mk b { font: 500 12px var(--font-ui); color: var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--jc); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+.mk[aria-current="true"] i { box-shadow: 0 0 0 3px var(--ink); }
+.lo .mk:not(.key) b { display: none; }
+.maplibregl-ctrl-attrib { display: none; }
+/* Task 11: category filters and timeline. */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 14px; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.chips button[aria-pressed="true"] { border-color: var(--gold); color: var(--ink); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.chips button[aria-pressed="false"] { text-decoration: line-through; opacity: .7; }
+ol.stations li.future button { opacity: .4; }
+ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
+.mk[hidden] { display: none; }
+.mk.dim { opacity: .28; }
+.mk.dim b { display: none; }
+.tl { position: fixed; z-index: 4; left: 16px; right: 416px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 12px 6px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; }
+.tl button { background: none; border: 1px solid var(--border); color: var(--ink); border-radius: 4px; cursor: pointer; font-size: 12px; padding: 3px 9px; }
+.tl button.play { width: 34px; height: 30px; font-size: 14px; padding: 0; }
+.tl button:disabled { opacity: .4; cursor: default; }
+.tl-cap { grid-column: 1 / -1; font-size: 12px; color: var(--muted); min-height: 20px; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.tl-cap b { color: var(--gold); font-weight: 500; }
+.tl-cap button { border: 0; padding: 0; color: var(--ink); font-size: 12px; }
+.tl-cap button:hover { color: var(--gold); }
+.tl-track { position: relative; padding-bottom: 16px; }
+.tl input[type=range] { width: 100%; margin: 0; accent-color: var(--gold); direction: rtl; }
+.tl-ticks { position: absolute; inset: auto 0 0 0; height: 14px; font-size: 10px; color: var(--muted); }
+.tl-ticks span { position: absolute; transform: translateX(50%); white-space: nowrap; }
+.tl-ticks span.first { transform: none; }
+.tl-ticks span.first::before { right: 0; }
+.tl-ticks span::before { content: ""; position: absolute; top: -5px; right: 50%; height: 4px; border-right: 1px solid var(--border); }
+.toggle { display: none; }
+@media (max-width: 720px) {
+  .panel { top: auto; height: 50%; width: 100%; border-left: 0; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+  .panel.collapsed { height: auto; overflow: hidden; }
+  .panel.collapsed > :not(.head) { display: none; }
+  .tl { left: 8px; right: 8px; bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
+  .maplibregl-ctrl-top-left { margin-top: 96px; }
+  .toggle { display: inline-block; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  ol.stations { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
-
-<div id="map" role="img" aria-label="کره‌ی زمین با اماکن جهان اسلام"></div>
+</head>
+<body>
+<div id="map" role="img" aria-label="کره‌ی زمین با منزل‌های سفرهای پایلوت"></div>
 
 <aside class="panel" id="panel">
   <div class="head" style="display:flex;justify-content:space-between;align-items:start;gap:8px">
-    <h1>اطلس اماکن تاریخ اسلام<small>نسخه‌ی پیش‌نمایش · پایلوت: مسیر امام حسین (ع)، ۶۰–۶۱ق</small></h1>
+    <h1>اطلس اماکن تاریخ اسلام<small>نسخه‌ی ۰ · پایلوت: مسیر امام حسین (ع)، ۶۰–۶۱ق</small></h1>
     <button class="toggle" id="toggle" aria-expanded="true">جمع کردن</button>
   </div>
+  <div><span class="draft" id="draft">پیش‌نویس · تأیید رهبر هنوز نه</span></div>
 
-  <div><span class="badge">پیش‌نویس · داده‌ی ادغام‌شده‌ی پایلوت: ۲۹۴ از ۳۰۲ روایت راستی‌آزمایی ماشینی شده؛ تأیید رهبر هنوز نه</span></div>
+  <section>
+    <h2>دسته‌ها</h2>
+    <div class="chips" id="chips"></div>
+  </section>
 
   <section>
     <h2>سفرها</h2>
     <div class="tabs" id="tabs"></div>
-    <ol class="stations" id="stations" style="margin-top:10px"></ol>
+    <ol class="stations" id="stations"></ol>
   </section>
 
   <section class="detail" id="detail" aria-live="polite">
-    <p>یک سفر و سپس یک منزل را انتخاب کنید تا خلاصه، اختلاف منابع و روایت‌ها (عربی و ترجمه) را ببینید.</p>
+    <p>یک منزل از فهرست یا یک نقطه روی نقشه را انتخاب کنید.</p>
   </section>
 
   <section>
     <h2>راهنما</h2>
-    <div class="legend">
-      <div><span class="sw-route"></span>سفر امام حسین (ع)، مدینه تا کربلا</div>
-      <div><span class="sw-blue"></span>سفر مسلم بن عقیل، مکه تا کوفه</div>
-      <div><span class="sw-red"></span>مسیر کاروان اسیران، کوفه تا شام و مدینه (مسیر دقیق مورد اختلاف)</div>
-      <div><span class="sw-dot"></span>رویدادهای بیرون از خط سفرها (مثلاً روایت‌های مدفن سر)</div>
-      <div><span class="sw-road"></span>راه‌های کهن جهان اسلام (الثریا)</div>
-      <div><span class="sw-dot"></span>اماکن تاریخی (۲۱۸۶ مکان، الثریا)</div>
-    </div>
-    <p style="font-size:12px;margin-top:8px">خط هر سفر فعلاً مستقیم میان منزل‌هاست. نشاندن آن روی راه‌های کهن و اصلاح مختصات در کار ۸ انجام می‌شود.</p>
-  </section>
-
-  <section>
-    <h2>وضعیت پروژه</h2>
-    <div class="status">
-      <span>تحقیق سه برش مسیر (۳۰۲ روایت درجه‌ی ۱)</span><b class="ok">انجام شد</b>
-      <span>اعتبارسنجی و ادغام</span><b class="ok">انجام شد</b>
-      <span>راستی‌آزمایی ماشینی روایت‌ها (کار ۷)</span><b class="ok">۲۹۴ از ۳۰۲</b>
-      <span>جغرافیا و مسیر روی راه‌ها (کار ۸)</span><b class="todo">در صف</b>
-      <span>تأیید رهبر در پنل</span><b class="run">باز</b>
-      <span>نسخه‌ی کامل سایت با نوار زمان</span><b class="todo">در صف</b>
-    </div>
+    <div class="legend" id="legend"></div>
   </section>
 
   <footer>
-    داده‌ی اماکن و راه‌ها: <a href="https://althurayya.github.io/" target="_blank" rel="noopener">al-Thurayya Gazetteer</a> (Romanov &amp; Seydi، بر پایه‌ی اطلس Cornu)، مجوز CC BY 4.0؛ برای این صفحه فشرده شده است.
-    منازل و روایت‌ها: داده‌ی ادغام‌شده‌ی پایلوت از متن‌های OpenITI (طبری، ارشاد، اللهوف، یاقوت و…)، با نقل عربی و ترجمه‌ی فارسی.
+    منازل و روایت‌ها: داده‌ی ادغام‌شده‌ی پایلوت از متن‌های OpenITI (طبری، ارشاد، اللهوف، یاقوت و…)، با نقل عربی و ترجمه‌ی فارسی خودمان.
+    اماکن و راه‌های کهن: <a href="https://althurayya.github.io/" target="_blank" rel="noopener">al-Thurayya Gazetteer</a> (Romanov &amp; Seydi، بر پایه‌ی اطلس Cornu)، CC BY 4.0.
   </footer>
 </aside>
 
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<div class="tl" id="tl" role="group" aria-label="نوار زمان">
+  <div class="tl-cap" id="tlcap" aria-live="polite"></div>
+  <button class="play" id="play" aria-label="پخش سفر در زمان">▶</button>
+  <div class="tl-track">
+    <input type="range" id="tlr" min="0" value="0" step="1" aria-label="نوار زمان (گام‌ها به ترتیب رویدادها)">
+    <div class="tl-ticks" id="tlticks" aria-hidden="true"></div>
+  </div>
+  <button id="tlall" title="نمایش همه‌ی رویدادها، از جمله بی‌تاریخ‌ها">همه</button>
+</div>
+
+<!-- Served from this site, not a CDN: a hanging CDN used to stop the whole page (task 13). Same pinned versions. -->
+<script src="quickwin/vendor/maplibre-gl-5.6.0.js"></script>
+<script src="quickwin/vendor/topojson-client-3.1.0.min.js"></script>
 <script>
-// Journeys come from stations.json (built from data/pilot/merged.json by scripts/build_quickwin.py).
-const JCOLOR = { other: "--dot", "husayn-journey-60-61": "--gold", "muslim-journey-60": "--lapis", "captives-journey-61": "--warn" };
-const DASHED = new Set(["captives-journey-61"]);
-const NOLINE = "other"; // events off every journey: markers only, no line
-const BOUNDS = { w: -18, e: 80, s: 5, n: 50 };
+// If MapLibre did not load or WebGL is unavailable, the list, tabs and timeline still work:
+// `map` becomes an inert stand-in that accepts every call, and the map area shows a short note.
+const inert = new Proxy(function () {}, { get: (t, k) => k === "then" ? undefined : k === Symbol.toPrimitive ? () => 0 : inert,
+  apply: () => inert, construct: () => inert });
+function mapUnavailable(why) {
+  console.warn("map unavailable:", why);
+  const m = document.getElementById("map");
+  m.innerHTML = '<p style="position:absolute;top:45%;inset-inline:16px;text-align:center;color:#9aa6b2">نقشه در این مرورگر بارگیری نشد. فهرست منزل‌ها و روایت‌ها در کنار صفحه کار می‌کند.</p>';
+  return inert;
+}
+const JCOLOR = { "husayn-journey-60-61": "--gold", "muslim-journey-60": "--lapis", "captives-journey-61": "--warn", other: "--dot" };
+const BOUNDS = { w: -18, e: 80, s: 5, n: 50 };       // camera stays over the Islamic world
+const KEY = new Set(["medina", "mecca", "karbala", "kufa", "damascus"]);
+const CERT = { certain: "قطعی", probable: "محتمل", disputed: "مورد اختلاف", approximate: "تقریبی", unknown: "نامعلوم" };
+const STATUS = { standing: "برپاست", rebuilt: "بازسازی‌شده", ruins: "ویرانه", destroyed: "از میان رفته", unknown: "وضع امروز نامعلوم", not_applicable: "" };
+const PERSP = { shia: "شیعی", sunni: "اهل‌سنت", other: "دیگر" };
 
-const map = new maplibregl.Map({
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fa = n => Number(n).toLocaleString("fa-IR");
+const faDigits = s => String(s).replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const $ = id => document.getElementById(id);
+const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+
+const ML = window.maplibregl || inert;
+let map;
+try { if (!window.maplibregl) throw new Error("maplibre-gl did not load");
+map = new maplibregl.Map({
   container: "map",
-  style: {
-    version: 8,
-    projection: { type: "globe" },
-    sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": getComputedStyle(document.documentElement).getPropertyValue("--sea").trim() } }],
-    sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.2, 7, 0] }
-  },
-  center: [42, 27], zoom: 3, minZoom: 2.2, maxZoom: 11,
-  attributionControl: false
+  style: { version: 8, projection: { type: "globe" }, sources: {},
+    layers: [{ id: "bg", type: "background", paint: { "background-color": css("--sea") } }],
+    sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.2, 7, 0] } },
+  center: [42, 27], zoom: 3, minZoom: 2.2, maxZoom: 11, attributionControl: false
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
-if (innerWidth > 720) map.setPadding({ right: 360 });
-
-// Keep the camera inside the Islamic world.
+} catch (e) { map = mapUnavailable(e.message); }
+map.addControl(new ML.NavigationControl({ showCompass: false }), "top-left");
+const wide = () => innerWidth > 720;
+map.setPadding(wide() ? { right: 400, bottom: 100 } : { top: 100 });
 map.on("moveend", () => {
   const c = map.getCenter();
-  const lng = Math.min(BOUNDS.e, Math.max(BOUNDS.w, c.lng));
-  const lat = Math.min(BOUNDS.n, Math.max(BOUNDS.s, c.lat));
+  const lng = Math.min(BOUNDS.e, Math.max(BOUNDS.w, c.lng)), lat = Math.min(BOUNDS.n, Math.max(BOUNDS.s, c.lat));
   if (lng !== c.lng || lat !== c.lat) map.easeTo({ center: [lng, lat], duration: 400 });
 });
 
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let A, PLACES = new Map(), current = { tab: 0 }, markers = new Map();
+// Filters: categories (proposal.md labels) and the timeline step. TL.step === TL.n means "all events".
+const CATS = { journey: "سفرها و منزلگاه‌ها", political: "رویدادهای سیاسی", battle: "جنگ‌ها و اردوگاه‌ها",
+               sacred_site: "مساجد و حرم‌ها", grave: "قبور", historic_place: "شهرها و اماکن تاریخی" };
+const MONTHS = ["محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذی‌القعده", "ذی‌الحجه"];
+const on = new Set(Object.keys(CATS));
+const TL = { n: 0, step: 0, idx: new Map(), timer: null };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const data = Promise.all(["data/atlas.json", "data/places.geojson", "data/journeys.geojson", "data/extents.geojson"].map(getJSON));
+
+data.then(([atlas, places]) => {
+  A = atlas;
+  for (const f of places.features) PLACES.set(f.properties.id, f);
+  const narr = Object.values(A.events).flatMap(e => e.narrations);
+  $("draft").textContent = `پیش‌نویس · ${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده؛ تأیید رهبر هنوز نه`;
+  TL.n = A.timeline.length; TL.step = TL.n;
+  A.timeline.forEach((id, i) => TL.idx.set(id, i));
+  renderChips(); renderTimeline(); renderTabs(); renderLegend(); route();
+}).catch(err => { $("detail").replaceChildren(el("p", null, "بارگذاری داده ناموفق بود: " + err.message)); });
 
 map.on("load", async () => {
-  const [topo, places, routes] = await Promise.all(
-    ["countries-110m.json", "places.json", "routes.json"].map(u => fetch(u).then(r => r.json())));
-  await journeysReady;
-
+  const [[, places, legs, extents], topo, roads] = await Promise.all([data,
+    getJSON("quickwin/countries-110m.json"), getJSON("quickwin/routes.json")]);
   map.addSource("land", { type: "geojson", data: topojson.feature(topo, topo.objects.countries) });
   map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": css("--land") } });
   map.addLayer({ id: "borders", type: "line", source: "land", paint: { "line-color": css("--border"), "line-width": 0.5 } });
-
   map.addSource("roads", { type: "geojson", data: { type: "FeatureCollection",
-    features: routes.map(c => ({ type: "Feature", geometry: { type: "LineString", coordinates: c } })) } });
+    features: roads.map(c => ({ type: "Feature", geometry: { type: "LineString", coordinates: c } })) } });
   map.addLayer({ id: "roads", type: "line", source: "roads",
     paint: { "line-color": css("--road"), "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.4, 8, 1.2] } });
 
-  map.addSource("places", { type: "geojson", data: { type: "FeatureCollection",
-    features: places.map(p => ({ type: "Feature", geometry: { type: "Point", coordinates: [p[0], p[1]] },
-      properties: { ar: p[2], tr: p[3], t: p[4], id: p[5] } })) } });
-  map.addLayer({ id: "places", type: "circle", source: "places", paint: {
-    "circle-color": css("--dot"), "circle-opacity": 0.75,
-    "circle-radius": ["interpolate", ["linear"], ["zoom"], 3,
-      ["match", ["get", "t"], ["metropoles", "capitals"], 2.6, 1.3], 8,
-      ["match", ["get", "t"], ["metropoles", "capitals"], 6, 3.5]] } });
+  // Extents: `area` = soft fill, `approximate` = dashed outline (where the place may be).
+  map.addSource("extents", { type: "geojson", data: extents });
+  map.addLayer({ id: "extent-fill", type: "fill", source: "extents", minzoom: 5,
+    paint: { "fill-color": css("--muted"), "fill-opacity": ["case", ["==", ["get", "resolution"], "area"], 0.14, 0.05] } });
+  map.addLayer({ id: "extent-line", type: "line", source: "extents", minzoom: 5,
+    paint: { "line-color": css("--muted"), "line-width": 1, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
 
-  // One straight line per journey through its stations' first located place (consecutive repeats dropped).
-  const feats = journeys.filter(j => j.id !== NOLINE).map(j => {
-    const pts = [];
-    for (const st of j.stations) { const p = st.places.find(p => p.lon != null);
-      if (p && (!pts.length || pts.at(-1)[0] !== p.lon || pts.at(-1)[1] !== p.lat)) pts.push([p.lon, p.lat]); }
-    return { type: "Feature", properties: { c: css(JCOLOR[j.id] || "--gold"), d: DASHED.has(j.id) ? 1 : 0 },
-      geometry: { type: "LineString", coordinates: pts } };
-  });
-  map.addSource("journey", { type: "geojson", data: { type: "FeatureCollection", features: feats } });
-  map.addLayer({ id: "journey", type: "line", source: "journey", filter: ["==", ["get", "d"], 0],
-    layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
-  map.addLayer({ id: "journey-dash", type: "line", source: "journey", filter: ["==", ["get", "d"], 1],
+  // Journey legs: solid on al-Thurayya roads, dashed when straight (no road claimed).
+  // Imam Husayn's journey is drawn on top where journeys share a road.
+  for (const f of legs.features) { const j = f.properties.journey_id;
+    f.properties.c = css(JCOLOR[j] || "--gold"); f.properties.z = j === "husayn-journey-60-61" ? 2 : 1; }
+  map.addSource("legs", { type: "geojson", data: legs });
+  map.addLayer({ id: "legs-road", type: "line", source: "legs", filter: ["==", ["get", "via"], "thurayya"],
+    layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "z"] }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
+  map.addLayer({ id: "legs-straight", type: "line", source: "legs", filter: ["==", ["get", "via"], "straight"],
     paint: { "line-color": ["get", "c"], "line-width": 2.5, "line-dasharray": [2, 2] } });
 
-  // One marker per distinct located place; key cities stay labelled when zoomed out.
-  // Places sharing coordinates get one marker, named after the key city among them if any.
-  const KEY = new Set(["medina", "mecca", "karbala", "kufa", "damascus"]), at = new Map();
-  for (const j of journeys) for (const st of j.stations) {
-    const p = st.places.find(p => p.lon != null), k = p && p.lon + "," + p.lat;
-    if (p && (!at.has(k) || (KEY.has(p.id) && !KEY.has(at.get(k).p.id)))) at.set(k, { p, j: at.get(k)?.j || j });
+  // One clickable marker per distinct coordinate; key cities keep their label when zoomed out.
+  const colorOf = new Map();
+  for (const j of A.journeys) for (const id of j.event_ids) for (const p of A.events[id].place_ids)
+    if (!colorOf.has(p)) colorOf.set(p, JCOLOR[j.id]);
+  const at = new Map();
+  for (const f of places.features) {
+    const k = f.geometry.coordinates.join(","), p = f.properties;
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(p);
   }
-  for (const { p, j } of at.values()) {
-    const el = document.createElement("div");
-    el.className = "mk" + (KEY.has(p.id) ? " key" : "");
-    el.style.setProperty("--jc", css(JCOLOR[j.id] || "--gold"));
-    el.innerHTML = "<b></b><i></i>"; el.firstChild.textContent = p.fa;
-    new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map);
+  for (const group of at.values()) {
+    group.sort((a, b) => (KEY.has(b.id) - KEY.has(a.id)) || (b.event_ids.length - a.event_ids.length));
+    const p = group[0], b = el("button", "mk" + (KEY.has(p.id) ? " key" : ""));
+    b.style.setProperty("--jc", css(colorOf.get(p.id) || "--dot"));
+    b.append(el("b", null, group.length > 1 ? `${p.name_fa} (+${fa(group.length - 1)})` : p.name_fa), el("i"));
+    b.setAttribute("aria-label", group.map(g => g.name_fa).join("، "));
+    b.onclick = () => go("place", p.id);
+    const m = new ML.Marker({ element: b, anchor: "bottom" }).setLngLat(PLACES.get(p.id).geometry.coordinates).addTo(map);
+    for (const g of group) markers.set(g.id, { el: b, group });
   }
   const syncLabels = () => document.body.classList.toggle("lo", map.getZoom() < 5.2);
   map.on("zoom", syncLabels); syncLabels();
-
-  map.on("click", "places", e => {
-    const p = e.features[0].properties;
-    const box = document.createElement("div");
-    box.innerHTML = `<div class="pop-ar"></div><div class="pop-tr"></div>`;
-    box.children[0].textContent = p.ar;
-    box.children[1].textContent = `${p.tr} · ${p.t}`;
-    new maplibregl.Popup({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
-  });
-  map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
-  map.on("mouseleave", "places", () => map.getCanvas().style.cursor = "");
+  applyFilters();
 });
 
-const list = document.getElementById("stations");
-const detail = document.getElementById("detail");
-const tabs = document.getElementById("tabs");
-const faNum = n => n.toLocaleString("fa-IR");
-const PERSP = { shia: "شیعی", sunni: "اهل‌سنت", other: "دیگر" };
-const node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-let journeys = [];
-const journeysReady = fetch("stations.json").then(r => r.json()).then(j => { journeys = j; renderTabs(); showJourney(0); });
+// ---- filters and timeline (task 11) ----
+const catOk = id => A.events[id].categories.some(c => on.has(c));
+const timeOk = id => TL.step >= TL.n || (TL.idx.has(id) && TL.idx.get(id) <= TL.step);
+const shown = id => catOk(id) && timeOk(id);
 
-function renderTabs() {
-  journeys.forEach((j, i) => {
-    const b = node("button");
-    b.style.setProperty("--jc", css(JCOLOR[j.id] || "--gold"));
-    b.append(node("i"), document.createTextNode(j.title.split("(")[0].trim() + ` (${faNum(j.stations.length)} منزل)`));
-    b.onclick = () => showJourney(i);
-    tabs.append(b);
-  });
+function renderChips() {
+  const count = {};
+  for (const e of Object.values(A.events)) for (const c of e.categories) count[c] = (count[c] || 0) + 1;
+  $("chips").replaceChildren(...Object.keys(CATS).filter(c => count[c]).map(c => {
+    const b = el("button", null, `${CATS[c]} (${fa(count[c])})`);
+    b.setAttribute("aria-pressed", "true");
+    b.onclick = () => { on.has(c) ? on.delete(c) : on.add(c); b.setAttribute("aria-pressed", String(on.has(c))); applyFilters(); };
+    return b;
+  }));
 }
-function showJourney(i) {
-  tabs.querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-  list.innerHTML = "";
-  journeys[i].stations.forEach((st, k) => {
-    const li = node("li"), b = node("button");
-    const where = st.places.map(p => p.fa).join("، ") || "بی‌مکان";
-    b.append(node("span", "num", faNum(k + 1)), node("span", null, st.title), node("span", "ar", ""), node("span", "date", `${where}، ${st.date}`));
-    b.onclick = () => { list.querySelectorAll("button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true"); showStation(st); };
-    li.append(b); list.append(li);
-  });
+
+function renderTimeline() {
+  const r = $("tlr");
+  r.max = TL.n; r.value = TL.n;
+  r.oninput = () => { stop(); setStep(+r.value, true); };
+  $("tlall").onclick = () => { stop(); setStep(TL.n); };
+  $("play").onclick = () => TL.timer ? stop() : play();
+  // A tick where the month (or, after the pilot's range, the year) changes. Steps are events, not equal times.
+  drawTicks(); addEventListener("resize", drawTicks);
+  caption();
 }
-function showStation(st) {
-  detail.innerHTML = "";
-  const p = st.places.find(p => p.lon != null);
-  if (p?.ar) detail.append(node("div", "ar", p.ar));
-  detail.append(node("h3", null, st.title));
-  detail.append(node("div", "meta", [st.places.map(p => p.fa).join("، "), st.date, `${faNum(st.narr.length)} روایت`].filter(Boolean).join("، ")));
-  if (st.summary) detail.append(node("p", null, st.summary));
-  if (st.disputes) detail.append(node("div", "disp", "اختلاف منابع: " + st.disputes));
-  for (const n of st.narr) {
-    const d = node("div", "nar"), src = node("div", "src", n.src);
-    src.append(node("span", null, `، ${n.loc.split("(")[0].trim()}، منبع ${PERSP[n.persp] || n.persp}`));
-    src.append(node("span", n.v ? "vok" : "vno", n.v ? "، ✓ نقل در متن منبع یافت شد" : "، هنوز راستی‌آزمایی نشده"));
-    d.append(src);
-    if (n.ar) d.append(node("span", "ar", n.ar));
-    if (n.fa) d.append(node("div", "fa", n.fa));
-    detail.append(d);
+function drawTicks() {
+  const width = $("tlr").clientWidth || 300, gap = 100 * 64 / width;   // keep labels ~64px apart
+  const ticks = [], keyOf = id => { const e = A.events[id]; return e.date.replace(/^حدود /, "").replace(/^\d+ /, ""); };
+  let last = null, lastPos = -100;
+  A.timeline.forEach((id, i) => {
+    const k = keyOf(id); if (!MONTHS.some(m => k.includes(m)) || k === last) return; last = k;   // year-only dates get no tick
+    const pos = 100 * i / TL.n;
+    if (pos - lastPos < gap) return; lastPos = pos;
+    const s = el("span", i === 0 ? "first" : null, faDigits(k.replace(/ق$/, "")));
+    s.style.right = pos + "%"; ticks.push(s);
+  });
+  $("tlticks").replaceChildren(...ticks);
+}
+
+function setStep(step, follow) {
+  TL.step = Math.max(0, Math.min(TL.n, step));
+  $("tlr").value = TL.step;
+  applyFilters(); caption();
+  if (follow && TL.step < TL.n) {
+    const id = A.timeline[TL.step], p = A.events[id].place_ids.find(q => PLACES.has(q));
+    if (p && map.loaded()) {
+      const c = PLACES.get(p).geometry.coordinates;
+      reduced ? map.jumpTo({ center: c }) : map.easeTo({ center: c, duration: 900 });
+      document.querySelectorAll(".mk[aria-current]").forEach(m => m.removeAttribute("aria-current"));
+      markers.get(p)?.el.setAttribute("aria-current", "true");
+    }
   }
-  detail.scrollIntoView({ behavior: "smooth", block: "start" });
-  if (p) map.flyTo({ center: [p.lon, p.lat], zoom: 6, speed: 0.8 });
+}
+function play() {
+  if (TL.step >= TL.n) TL.step = -1;
+  $("play").textContent = "❚❚"; $("play").setAttribute("aria-label", "توقف");
+  const tick = () => {
+    let s = TL.step + 1;
+    while (s < TL.n && !catOk(A.timeline[s])) s++;       // skip events hidden by the category filter
+    if (s >= TL.n) { stop(); setStep(TL.n); return; }
+    setStep(s, true);
+  };
+  tick(); TL.timer = setInterval(tick, reduced ? 2200 : 1500);
+}
+function stop() {
+  clearInterval(TL.timer); TL.timer = null;
+  $("play").textContent = "▶"; $("play").setAttribute("aria-label", "پخش سفر در زمان");
+}
+function caption() {
+  const c = $("tlcap");
+  if (TL.step >= TL.n) {
+    const u = A.undated_event_ids.length;
+    c.replaceChildren(el("b", null, "همه‌ی رویدادها"),
+      document.createTextNode(` · برای دیدن سفرها در زمان، دکمه‌ی پخش را بزنید یا نوار را بکشید.${u ? ` ${fa(u)} رویداد بی‌تاریخ فقط در این حالت دیده می‌شوند.` : ""}`));
+    return;
+  }
+  const id = A.timeline[TL.step], e = A.events[id], b = el("button", null, e.title_fa);
+  b.onclick = () => { stop(); location.hash === `#event=${encodeURIComponent(id)}` ? showEvent(id) : go("event", id); };
+  c.replaceChildren(el("b", null, `${fa(TL.step + 1)}/${fa(TL.n)} · ${faDigits(e.date)}`), document.createTextNode(" · "), b);
+  if (e.date_inferred) {
+    const s = el("span", null, " · جایگاه برآوردی");
+    s.title = "منبع روز دقیق را نمی‌گوید؛ جای این رویداد روی نوار از ترتیبش در سفر و ماه یا سال آن برآورد شده است.";
+    c.append(s);
+  }
 }
 
-const panel = document.getElementById("panel"), toggle = document.getElementById("toggle");
-toggle.addEventListener("click", () => {
+function applyFilters() {
+  if (!A) return;
+  // Station list: hide rows outside the selected categories; dim rows after the timeline step.
+  const rows = [...$("stations").children].filter(li => li.firstChild?.dataset?.id);
+  for (const li of rows) { const id = li.firstChild.dataset.id;
+    li.hidden = !catOk(id); li.classList.toggle("future", !li.hidden && !timeOk(id)); }
+  $("stations").querySelector("li.empty")?.remove();
+  if (rows.length && rows.every(li => li.hidden)) $("stations").append(el("li", "empty", "با دسته‌های انتخاب‌شده رویدادی در این سفر نیست."));
+  // Markers: hidden if none of their events is in a selected category; dimmed if none has happened yet.
+  const seen = new Set();
+  for (const { el: m, group } of markers.values()) {
+    if (seen.has(m)) continue; seen.add(m);
+    const ids = group.flatMap(g => g.event_ids);
+    m.hidden = ids.length > 0 && !ids.some(catOk);
+    m.classList.toggle("dim", !m.hidden && !ids.some(shown));
+  }
+  // Journey legs: drawn up to the timeline step; hidden with the "journey" category.
+  if (map.getLayer("legs-road")) {
+    const ok = on.has("journey") ? Object.keys(A.events).filter(shown) : [];
+    for (const [layer, via] of [["legs-road", "thurayya"], ["legs-straight", "straight"]])
+      map.setFilter(layer, ["all", ["==", ["get", "via"], via], ["in", ["get", "to_event"], ["literal", ok]]]);
+  }
+}
+
+// ---- panel ----
+function tabsList() {
+  return [...A.journeys.map(j => ({ id: j.id, title: j.title_fa.split("(")[0].trim(), ids: j.event_ids, roads: j.roads })),
+          { id: "other", title: "رویدادهای بیرون از سفرها", ids: A.other_event_ids }];
+}
+function renderTabs() {
+  const tabs = $("tabs");
+  tabs.replaceChildren(...tabsList().map((t, i) => {
+    const b = el("button");
+    b.style.setProperty("--jc", css(JCOLOR[t.id] || "--dot"));
+    b.append(el("i"), document.createTextNode(`${t.title} (${fa(t.ids.length)})`));
+    b.onclick = () => { current.tab = i; showTab(); };
+    return b;
+  }));
+  showTab();
+}
+function showTab(selected) {
+  const t = tabsList()[current.tab];
+  $("tabs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === current.tab)));
+  $("stations").replaceChildren(...t.ids.map((id, k) => {
+    const e = A.events[id], li = el("li"), b = el("button");
+    const where = e.place_ids.map(p => A.places[p]?.name_fa).filter(Boolean).join("، ") || "بی‌مکان";
+    b.append(el("span", "num", fa(k + 1)), el("span", null, e.title_fa), el("span", "sub", [where, faDigits(e.date)].filter(Boolean).join("، ")));
+    b.dataset.id = id;
+    if (id === selected) b.setAttribute("aria-current", "true");
+    b.onclick = () => go("event", id);
+    li.append(b); return li;
+  }));
+  applyFilters();
+}
+function renderLegend() {
+  const rows = A.journeys.map(j => [`<span class="sw" style="--jc:${css(JCOLOR[j.id])}"></span>`, j.title_fa.split("(")[0].trim()]);
+  rows.push(['<span class="sw-dash"></span>', "خط‌چین: مسیر بی‌راه مشخص (خط مستقیم میان دو منزل)؛ کاروان اسیران همه خط‌چین است چون راهش در منابع مورد اختلاف است"]);
+  rows.push(['<span class="sw-road"></span>', "راه‌های کهن (الثریا). خط پیوسته‌ی سفر کوتاه‌ترین راه الثریا میان دو منزل است، نه راهی که منبع نام برده باشد"]);
+  rows.push(['<span class="sw-area"></span>', "محدوده‌ی جای مکان (در بزرگ‌نمایی): پر = محدوده‌ی شهر، خط‌چین = جای حدودی"]);
+  $("legend").innerHTML = rows.map(([sw, t]) => `<div>${sw}${t}</div>`).join("");   // static strings only
+}
+
+function placeBadges(p) {
+  const box = el("div", "badges");
+  const res = p.resolution === "point" ? "نقطه‌ی مشخص"
+    : p.resolution === "area" ? `محدوده${p.radius_km ? `، شعاع ${fa(p.radius_km)} کیلومتر` : ""}`
+    : p.resolution === "approximate" ? `جای حدودی${p.radius_km ? ` ± ${fa(p.radius_km)} کیلومتر` : ""}` : "بی‌مختصات";
+  box.append(el("span", "badge", "دقت مکانی: " + res));
+  if (p.certainty) box.append(el("span", "badge " + p.certainty, "قطعیت جا: " + (CERT[p.certainty] || p.certainty)));
+  if (STATUS[p.present_status]) box.append(el("span", "badge", STATUS[p.present_status]));
+  return box;
+}
+function placeBox(id) {
+  const f = PLACES.get(id), box = el("div", "placebox");
+  if (!f) { box.append(el("span", "sub", (A.places[id]?.name_fa || id) + " — بی‌مختصات")); return box; }
+  const p = f.properties, b = el("button", "pl", p.name_fa);
+  b.onclick = () => go("place", id);
+  box.append(b, el("span", "ar sub", "  " + p.name_ar), placeBadges(p));
+  if (p.coord_basis) { const d = el("details"); d.append(el("summary", null, "مبنای مختصات"), el("div", null, p.coord_basis)); box.append(d); }
+  return box;
+}
+function sourceLabel(s) {
+  return s ? `${s.title_fa}، ${s.author}${s.author_death_hijri ? ` (د. ${fa(s.author_death_hijri)}ق)` : ""}` : "منبع ناشناخته";
+}
+
+function showEvent(id) {
+  const e = A.events[id], d = $("detail");
+  if (!e) return showNothing();
+  // Keep the chosen event visible: move an active timeline to it (or to "all" for an undated event).
+  if (TL.step < TL.n && !TL.timer) setStep(TL.idx.has(id) ? TL.idx.get(id) : TL.n);
+  const t = tabsList().findIndex(t => t.ids.includes(id));
+  if (t >= 0 && t !== current.tab) { current.tab = t; }
+  showTab(id);
+  $("stations").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  d.replaceChildren();
+  d.append(el("h3", null, e.title_fa));
+  d.append(el("div", "meta", [faDigits(e.date), e.date_ce && `${fa(parseInt(e.date_ce, 10))} م`, `${fa(e.narrations.length)} روایت`].filter(Boolean).join(" · ")));
+  if (e.date_note) d.append(el("div", "meta", "تاریخ: " + e.date_note));
+  for (const p of e.place_ids) d.append(placeBox(p));
+  if (e.summary_fa) d.append(el("p", null, e.summary_fa));
+  if (e.disputes_fa) d.append(el("div", "disp", "اختلاف منابع: " + e.disputes_fa));
+  const used = new Set();
+  for (const n of e.narrations) {
+    const s = A.sources[n.source_id], box = el("div", "nar"), src = el("div", "src", sourceLabel(s));
+    used.add(n.source_id);
+    src.append(el("span", null, ` · ${n.locator.split("(")[0].trim()} · منبع ${PERSP[n.perspective] || n.perspective} · درجه‌ی ${fa(n.tier)}`));
+    src.append(el("span", n.verified ? "vok" : "vno", n.verified ? " · ✓ نقل در متن منبع یافت شد" : " · هنوز راستی‌آزمایی نشده"));
+    box.append(src);
+    if (n.text_ar) { const q = el("span", "text", n.text_ar); q.lang = "ar"; box.append(q); }
+    if (n.translation_fa) box.append(el("div", "fa", n.translation_fa));
+    if (n.url) { const a = el("a", "sub", "متن منبع"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+    d.append(box);
+  }
+  if (used.size) {
+    d.append(el("h2", null, "منابع این رویداد"));
+    const ul = el("ul", "sources");
+    for (const sid of used) { const s = A.sources[sid];
+      ul.append(el("li", null, `${sourceLabel(s)} — ${s?.title_ar || ""} · ${PERSP[s?.perspective] || ""} · درجه‌ی ${fa(s?.tier || 0)}`)); }
+    d.append(ul);
+  }
+  focusPlace(e.place_ids.find(p => PLACES.has(p)));
+  if (!wide()) d.scrollIntoView({ block: "start" });
+}
+function showPlace(id) {
+  const f = PLACES.get(id), d = $("detail");
+  if (!f) return showNothing();
+  const p = f.properties;
+  d.replaceChildren();
+  if (p.name_ar) d.append(el("div", "title-ar", p.name_ar));
+  d.append(el("h3", null, p.name_fa), placeBadges(p));
+  if (p.description_fa) d.append(el("p", null, p.description_fa));
+  if (p.coord_basis) { const det = el("details"); det.append(el("summary", null, "مبنای مختصات"), el("div", null, p.coord_basis)); d.append(det); }
+  const others = (markers.get(id)?.group || []).filter(g => g.id !== id);
+  if (others.length) {
+    d.append(el("h2", null, "مکان‌های هم‌جا روی نقشه"));
+    const ul = el("ul", "events");
+    for (const g of others) { const b = el("button", null, g.name_fa); b.onclick = () => go("place", g.id); const li = el("li"); li.append(b); ul.append(li); }
+    d.append(ul);
+  }
+  d.append(el("h2", null, `رویدادها در این مکان (${fa(p.event_ids.length)})`));
+  const ul = el("ul", "events");
+  for (const eid of p.event_ids) { const e = A.events[eid], b = el("button", null, `${e.title_fa}${e.date ? "، " + faDigits(e.date) : ""}`);
+    b.onclick = () => go("event", eid); const li = el("li"); li.append(b); ul.append(li); }
+  d.append(ul);
+  focusPlace(id);
+}
+function showNothing() { $("detail").replaceChildren(el("p", null, "یک منزل از فهرست یا یک نقطه روی نقشه را انتخاب کنید.")); }
+function focusPlace(id) {
+  document.querySelectorAll('.mk[aria-current]').forEach(m => m.removeAttribute("aria-current"));
+  if (!id) return;
+  markers.get(id)?.el.setAttribute("aria-current", "true");
+  map.flyTo({ center: PLACES.get(id).geometry.coordinates, zoom: Math.max(map.getZoom(), 6), speed: 0.8 });
+}
+
+// Linkable state: #event=<id> or #place=<id>.
+function go(kind, id) { location.hash = `${kind}=${encodeURIComponent(id)}`; }
+function route() {
+  const [kind, id] = location.hash.slice(1).split("=");
+  if (kind === "event") showEvent(decodeURIComponent(id));
+  else if (kind === "place") showPlace(decodeURIComponent(id));
+  else { showTab(); showNothing(); }
+}
+addEventListener("hashchange", () => A && route());
+
+const panel = $("panel"), toggle = $("toggle");
+toggle.onclick = () => {
   const c = panel.classList.toggle("collapsed");
   toggle.textContent = c ? "باز کردن" : "جمع کردن";
   toggle.setAttribute("aria-expanded", String(!c));
-});
+};
 </script>
+</body>
+</html>

@@ -132,6 +132,10 @@ let loading = false, loadedOk = false;
 addEventListener("error", e => { if (e.message) showFatal(e.message.replace(/^Uncaught (\w*Error: )?/, "")); });
 addEventListener("unhandledrejection", e => showFatal(e.reason?.message || String(e.reason)));
 const APPROVALS = "data/pilot/review/approvals.json";
+// Per-narration evidence + agent proposal, built by scripts/build_panel_checks.py (optional file).
+const CHECKS = "data/pilot/review/narration-checks.json";
+let checks = {};
+const PROP_FA = { approve: "تأیید", approve_with_caveat: "تأیید، با این قید", hold: "نگه‌داشتن تا بررسی یا پاسخ شما" };
 const RES_FA = { point: "نقطه (جای مشخص)", area: "ناحیه (محدوده‌ی کلی)", approximate: "احتمالی (حدود تخمینی)" };
 const KIND_FA = { question: "پرسش", place: "موقعیت مکان", event: "رویداد", narration: "روایت" };
 const QUESTIONS = "docs/lead/questions.md";
@@ -289,6 +293,19 @@ function renderItem() {
     if (n.text_ar) c.append(el(`<div class="ar"></div>`, n.text_ar));
     if (n.translation_fa) c.append(el(`<div class="tr"></div>`, n.translation_fa));
     if (n.url) { const a = el(`<a target="_blank" rel="noopener" style="font-size:13px;overflow-wrap:anywhere"></a>`, n.url); a.href = n.url; c.append(a); }
+    const ck = n.id && checks[n.id];
+    if (ck) {
+      c.append(el("<h3></h3>", "سند و راستی‌آزمایی"));
+      const rows = [["متن در فایل OpenITI", ck.openiti.verified ? "عیناً پیدا شد" : "تأیید نشد"]];
+      if (ck.print) rows.push(["صفحه با چاپ (شامله)", `${ck.print.result} · ${ck.print.printed} · پوشش ${ck.print.coverage}`]);
+      else rows.push(["صفحه با چاپ (شامله)", "هنوز سنجیده نشده"]);
+      if (ck.questions.length) rows.push(["پرسش باز", ck.questions.map(fa).join("، ")]);
+      c.append(kv(rows));
+      for (const t of ck.openiti.notes) c.append(el(`<p class="muted" style="font-size:13px"></p>`, t));
+      if (ck.print?.url) for (const u of ck.print.url.split(/\s+و\s+/)) { const a = el(`<a target="_blank" rel="noopener" style="font-size:13px;display:block;overflow-wrap:anywhere"></a>`, "صفحه‌ی چاپی در شامله: " + u); a.href = u; c.append(a); }
+      c.append(el(`<div class="tr"></div>`, "پیشنهاد ایجنت: " + (PROP_FA[ck.proposal] || ck.proposal)));
+      c.append(el(`<p class="muted"></p>`, "استدلال: " + ck.reasons.join(" ")));
+    }
   }
   const a = it.key && approvals[it.key], st = stateOf(it);
   if (st !== "wait") c.append(el(`<div class="state ${st}"></div>`, (st === "ok" ? "✓ تأیید شده" : "✎ اصلاح خواسته شده: " + a.note) + (a.at ? ` (${a.at})` : "")));
@@ -325,7 +342,7 @@ function renderQuestion(v, c, it) {
   c.append(el("<h2></h2>", `${fa(q.n)}. ${q.title}`));
   for (const para of q.body.split(/\n+/)) {
     const t = para.replace(/\*\*/g, "").replace(/`/g, "").trim();
-    if (t) c.append(el(/^پیشنهاد/.test(t) ? `<div class="tr"></div>` : `<p></p>`, t));
+    if (t) c.append(el(/^پیشنهاد/.test(t) ? `<div class="tr"></div>` : /^(استدلال|تا پاسخ شما)/.test(t) ? `<p class="muted"></p>` : `<p></p>`, t));
   }
   if (a) c.append(el(`<div class="state ${st}"></div>`, (a.approved ? "✓ موافق با پیشنهاد" : "✎ پاسخ شما: ") + (a.note && !a.approved ? a.note : a.note ? " — " + a.note : "") + (a.at ? ` (${a.at})` : "")));
   else if (q.done) c.append(el(`<div class="state ok"></div>`, "✓ پاسخ داده و اعمال شده"));
@@ -468,6 +485,7 @@ async function start() {
     data = await loadData();
     questions = await loadQuestions();
     approvals = (await readJson(APPROVALS))?.json || {};
+    checks = (await readJson(CHECKS))?.json || {};
     buildItems(); loadedOk = true;
     const saved = store.get("gh_pos"), si = items.findIndex(it => it.key && it.key === saved);
     pos = si >= 0 && visible(items[si]) ? si : Math.max(0, items.findIndex(visible));
