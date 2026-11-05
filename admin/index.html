@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>پنل تأیید رهبر</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Amiri:wght@400;700&display=swap">
+<!-- External files must never block the panel: on a network where the CDN or Google Fonts hang, a
+     render-blocking stylesheet or script tag left the page blank (lead's report, 2026-11-04). Both stylesheets load
+     non-blocking; MapLibre is loaded only when a place map is first drawn (loadMaplibre below). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Amiri:wght@400;700&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Lead approval panel: a review queue, one item at a time. Reads agent data from the private repo
    with the lead's own GitHub token and writes only data/pilot/review/approvals.json. */
@@ -107,14 +109,28 @@ h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.5; }
   <p class="muted" id="err"></p>
 </section>
 
+<p id="boot" class="muted" style="text-align:center;margin-top:40px">در حال بارگذاری پنل…</p>
+<noscript><p style="text-align:center">این پنل به جاوااسکریپت نیاز دارد.</p></noscript>
+
 <main id="app" hidden>
   <div><div id="view"></div></div>
   <nav id="queue" aria-label="صف بازبینی"></nav>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
 <script>
 const REPO = "alakhba110/islamic-places-atlas";
+// Any uncaught error is shown on screen instead of leaving a blank page.
+// After data has loaded, an error is shown in the header instead, so the review on screen is not lost.
+function showFatal(msg) {
+  const b = document.getElementById("boot"); if (b) b.remove();
+  if (loadedOk) { document.getElementById("save").textContent = "خطا: " + msg; return; }
+  if (loading) { console.warn("during load:", msg); return; }   // start() reports its own failures
+  document.getElementById("app").hidden = true; document.getElementById("login").hidden = false;
+  document.getElementById("err").textContent = "خطا: " + msg;
+}
+let loading = false, loadedOk = false;
+addEventListener("error", e => { if (e.message) showFatal(e.message.replace(/^Uncaught (\w*Error: )?/, "")); });
+addEventListener("unhandledrejection", e => showFatal(e.reason?.message || String(e.reason)));
 const APPROVALS = "data/pilot/review/approvals.json";
 const RES_FA = { point: "نقطه (جای مشخص)", area: "ناحیه (محدوده‌ی کلی)", approximate: "احتمالی (حدود تخمینی)" };
 const KIND_FA = { question: "پرسش", place: "موقعیت مکان", event: "رویداد", narration: "روایت" };
@@ -298,7 +314,8 @@ function renderItem() {
   fb.querySelector("button").onclick = () => { const t = fb.querySelector("textarea").value.trim(); if (t) decide(false, t); };
   bar.append(fb);
   v.append(bar);
-  if (it.kind === "place") drawMap(it.place);
+  if (it.kind === "place") drawMap(it.place).catch(e => { console.warn("map:", e); if (map) { try { map.remove(); } catch {} map = null; }
+    $("map")?.replaceWith(el(`<p class="muted"></p>`, "نقشه نمایش داده نشد (مرورگر WebGL ندارد یا خطا داد). بقیه‌ی پنل کار می‌کند.")); });
 }
 
 // A question: the agent's text and recommendation; "agree" = approved:true, "other answer" = approved:false + note.
@@ -361,8 +378,32 @@ function circle([lon, lat], km) {
     pts.push([lon + km / (111.32 * Math.cos(lat * Math.PI / 180)) * Math.cos(t), lat + km / 110.57 * Math.sin(t)]); }
   return { type: "Polygon", coordinates: [pts] };
 }
-function drawMap(p) {
-  if (!p.coords || !window.maplibregl) return;
+// MapLibre is optional: fetched on first use, from a second CDN if the first fails, with a timeout.
+const ML = "maplibre-gl@5.6.0/dist/maplibre-gl";
+const ML_CDNS = ["https://cdn.jsdelivr.net/npm/", "https://unpkg.com/"];
+let mlPromise = null;
+function loadMaplibre() {
+  if (window.maplibregl) return Promise.resolve(true);
+  return mlPromise ||= (async () => {
+    for (const base of ML_CDNS) {
+      const ok = await new Promise(res => {
+        const css = document.createElement("link"); css.rel = "stylesheet"; css.href = base + ML + ".css"; document.head.append(css);
+        const s = document.createElement("script"); s.src = base + ML + ".js"; s.async = true;
+        const t = setTimeout(() => res(false), 10000);
+        s.onload = () => { clearTimeout(t); res(!!window.maplibregl); };
+        s.onerror = () => { clearTimeout(t); css.remove(); res(false); };
+        document.head.append(s);
+      });
+      if (ok) return true;
+    }
+    return false;   // remembered for this session: later places show the fallback at once
+  })();
+}
+async function drawMap(p) {
+  if (!p.coords) return;
+  if (!(await loadMaplibre())) { const m = $("map"); if (m) m.replaceWith(el(`<p class="muted"></p>`, "نقشه بارگیری نشد (کتابخانه‌ی MapLibre از CDN نرسید). بقیه‌ی پنل کار می‌کند.")); return; }
+  if (!$("map") || items[pos]?.place !== p || items[pos]?.kind !== "place") return;   // user moved on while loading
+  if (map) { map.remove(); map = null; }
   const c = [p.coords.lon, p.coords.lat], feats = [];
   if (p.area?.polygon) feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [p.area.polygon] } });
   const r = p.area?.radius_km || p.uncertainty_radius_km;
@@ -407,21 +448,35 @@ function seg(id, set) {
 }
 seg("fKind", v => fKind = v); seg("fState", v => fState = v);
 
+// GitHub answers 404 (not 403) when a token cannot see a private repo, and 404 again for a missing branch;
+// gh() treats 404 as "no file", so without this check a wrong token or branch looked like an empty panel.
+async function checkAccess() {
+  let r = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
+  if (r.status === 401) throw new Error("توکن نامعتبر یا منقضی است (401). توکن تازه بسازید.");
+  if (r.status === 404 || r.status === 403) throw new Error(`این توکن به مخزن ${REPO} دسترسی ندارد (${r.status}). در تنظیمات توکن، همین مخزن را با دسترسی Contents: Read and write برگزینید.`);
+  if (!r.ok) throw new Error(`GitHub پاسخ ${r.status} داد.`);
+  r = await fetch(`https://api.github.com/repos/${REPO}/branches/${encodeURIComponent(branch)}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
+  if (r.status === 404) throw new Error(`شاخه‌ی «${branch}» در مخزن پیدا نشد.` + (branch !== "claude/pipeline" ? " نام شاخه معمولاً claude/pipeline است." : ""));
+  if (!r.ok) throw new Error(`GitHub برای شاخه پاسخ ${r.status} داد.`);
+}
+
 async function start() {
   $("login").hidden = true; $("app").hidden = false; $("save").textContent = "در حال خواندن داده…";
+  loading = true;
   try {
+    await checkAccess();
     data = await loadData();
     questions = await loadQuestions();
     approvals = (await readJson(APPROVALS))?.json || {};
-    buildItems();
+    buildItems(); loadedOk = true;
     const saved = store.get("gh_pos"), si = items.findIndex(it => it.key && it.key === saved);
     pos = si >= 0 && visible(items[si]) ? si : Math.max(0, items.findIndex(visible));
     $("prog").hidden = false; $("save").textContent = "";
     if (!items.length) { $("view").innerHTML = `<div class="card done"><p class="muted">هنوز داده‌ای از ایجنت‌ها روی این شاخه نیست.</p></div>`; return; }
     renderProgress(); renderQueue(); renderItem();
   } catch (e) {
-    $("app").hidden = true; $("login").hidden = false; $("err").textContent = "خطا: " + e.message;
-  }
+    $("app").hidden = true; $("login").hidden = false; $("err").textContent = "خطا: " + e.message; $("save").textContent = "";
+  } finally { loading = false; }
 }
 
 addEventListener("keydown", e => {
@@ -439,6 +494,7 @@ $("go").onclick = () => { token = $("token").value.trim(); branch = $("branch").
 $("logout").onclick = () => { store.set("gh_token", null); location.reload(); };
 $("listToggle").onclick = () => $("queue").classList.toggle("open");
 addEventListener("beforeunload", e => { if (dirty.size || saving) e.preventDefault(); });
+$("boot")?.remove();
 if (token) start(); else $("login").hidden = false;
 </script>
 </body>
