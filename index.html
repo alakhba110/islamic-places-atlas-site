@@ -9,7 +9,8 @@
 <!-- Non-blocking: if Google Fonts hangs, the page still renders with system fonts (task 13 cause). -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Amiri:wght@400;700&display=swap" media="print" onload="this.media='all'">
 <style>
-/* Site v0 (task 10). Data: site/data/*.json built by scripts/build_geojson.py from data/pilot/merged.json.
+/* Site v0 (task 10); phases as layers (P2-14a). Data: site/data/phases.json + site/data/<phase>/*.json, built by
+   scripts/build_geojson.py from each phase's merged.json. A phase's files are fetched only when it is shown.
    Base layers (land, al-Thurayya roads) are shared with the quick-win preview in site/quickwin/.
    Deliberately a single dark theme: a night globe with a manuscript-like panel. */
 :root {
@@ -84,13 +85,49 @@ ul.events button { background: none; border: 0; padding: 3px 0; cursor: pointer;
 .sw-road { height: 1px; background: var(--road); }
 .sw-area { height: 12px; border: 1px dashed var(--muted); border-radius: 50%; background: color-mix(in srgb, var(--muted) 15%, transparent); }
 footer { margin-top: auto; font-size: 11px; color: var(--muted); }
-.mk { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; background: none; border: 0; padding: 0; }
-.mk i { width: 10px; height: 10px; border-radius: 50%; background: var(--jc); border: 2px solid var(--sky); }
-.mk b { font: 500 12px var(--font-ui); color: var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent);
-  border: 1px solid var(--jc); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+/* Markers (P2-14c): one per place, anchored at its dot. Places that share one coordinate collapse into the first
+   one (label "+n") until EXPAND_Z; then the place the point belongs to (the city) stays on it and the others, which
+   only borrowed it, fan out into a column of hollow markers with dashed leader lines to the shared point.
+   Nearby markers merge at low zoom and labels that would overlap are hidden (layout() in the script). */
+.mk { position: absolute; width: 14px; height: 14px; cursor: pointer; background: none; border: 0; padding: 0; }
+.mk i { position: absolute; inset: 0; border-radius: 50%; background: var(--jc); border: 2px solid var(--sky); }
+.mk.clu i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--jc) 40%, transparent); }
+.mk b { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  font: 500 12px/1.5 var(--font-ui); color: var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--jc); border-radius: 3px; padding: 0 6px; white-space: nowrap; }
+.mk.side b { bottom: auto; top: 50%; left: auto; right: calc(100% + 5px); transform: translateY(-50%); }
+.mk.side.east b { right: auto; left: calc(100% + 5px); }
+.mk.nolabel b { display: none; }
+/* A place with no coordinates of its own (it borrowed its city's point): hollow, dashed dot and label. */
+.mk.nocoord i { inset: 1px; background: color-mix(in srgb, var(--sky) 70%, transparent); border: 2px dashed var(--ink); }
+.mk.nocoord b { border-style: dashed; color: color-mix(in srgb, var(--ink) 85%, var(--muted)); }
+.mk s { position: absolute; left: 50%; top: 50%; height: 0; border-top: 1.5px dashed var(--ink); opacity: .75;
+  transform-origin: 0 0; pointer-events: none; }
+.mk s::after { content: ""; position: absolute; right: -4px; top: -4.5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 .mk[aria-current="true"] i { box-shadow: 0 0 0 3px var(--ink); }
-.lo .mk:not(.key) b { display: none; }
+.mk:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 50%; }
 .maplibregl-ctrl-attrib { display: none; }
+/* Detailed basemap (P2-14c): raster tiles fade in above BASE_Z; the land outline stays underneath if tiles fail. */
+.basemap { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px; display: grid; gap: 4px; font-size: 12px; max-width: 210px; color: var(--muted); }
+.basemap[hidden] { display: none; }
+.basemap .seg { display: flex; gap: 3px; }
+.basemap button { flex: 1; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 12px; }
+.basemap button[aria-pressed="true"] { color: var(--ink); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.basemap button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.basemap .attr { font-size: 10px; line-height: 1.4; }
+.basemap .attr a { color: var(--muted); }
+.basemap .note { font-size: 11px; color: var(--warn); }
+/* Draft phases (P2-14d). */
+.draftbar { display: none; margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--ink); border: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent); border-radius: 6px; padding: 6px 10px; }
+.draftbar.on { display: block; }
+.draftbar b { color: var(--warn); }
+.draftbar .short, .panel.collapsed .draftbar .why { display: none; }
+.panel.collapsed .draftbar .short { display: inline; }
+.badge.draftb { color: var(--warn); border: 1px dashed var(--warn); }
+.dtag { font-size: 10px; color: var(--warn); border: 1px dashed color-mix(in srgb, var(--warn) 70%, transparent); border-radius: 8px;
+  padding: 0 5px; margin-inline-start: 6px; white-space: nowrap; font-weight: 400; }
 /* Task 11: category filters and timeline. */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chips button { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 14px; font-size: 12px; padding: 3px 10px; cursor: pointer; }
@@ -119,6 +156,27 @@ ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
 .tl-ticks span.first { transform: none; }
 .tl-ticks span.first::before { right: 0; }
 .tl-ticks span::before { content: ""; position: absolute; top: -5px; right: 50%; height: 4px; border-right: 1px solid var(--border); }
+/* P2-14a: phases and place search. */
+.phases { display: grid; gap: 4px; }
+.phases button { display: grid; grid-template-columns: 12px 1fr auto; gap: 0 8px; align-items: center; text-align: right; width: 100%;
+  background: none; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; cursor: pointer; color: var(--muted); }
+.phases button i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pc); }
+.phases button[aria-pressed="true"] { color: var(--ink); border-color: color-mix(in srgb, var(--pc) 70%, transparent); background: color-mix(in srgb, var(--pc) 12%, transparent); }
+.phases button[aria-pressed="true"] i { background: var(--pc); }
+.phases button[aria-busy="true"] { cursor: progress; opacity: .7; }
+.phases .sub { grid-column: 2 / -1; }
+.phases .n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.phases button:focus-visible, .chips button:focus-visible, .tabs button:focus-visible, .search input:focus-visible, .hits button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.search input { width: 100%; font: inherit; color: var(--ink); background: var(--sky); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+.search input::placeholder { color: var(--muted); }
+ul.hits { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 1px; }
+ul.hits button { width: 100%; text-align: right; background: none; border: 0; border-radius: 4px; padding: 5px 6px; cursor: pointer; color: var(--ink); }
+ul.hits button:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+ul.hits .ph { font-size: 11px; color: var(--muted); margin-right: 6px; }
+ul.hits .ph i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pc); margin-left: 3px; }
+ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
+.sw-nocoord { height: 10px; width: 10px !important; border-radius: 50%; border: 2px dashed var(--muted); }
+.sw-dot { height: 10px; width: 10px !important; border-radius: 50%; background: var(--jc); }
 .toggle { display: none; }
 @media (max-width: 720px) {
   .panel { top: auto; height: 50%; width: 100%; border-left: 0; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; }
@@ -126,21 +184,36 @@ ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
   .panel.collapsed > :not(.head) { display: none; }
   .tl { left: 8px; right: 8px; bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
   .maplibregl-ctrl-top-left { margin-top: 96px; }
-  .toggle { display: inline-block; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .basemap { max-width: 170px; }
+  .toggle { display: inline-block; white-space: nowrap; flex-shrink: 0; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
   ol.stations { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
-<div id="map" role="img" aria-label="کره‌ی زمین با منزل‌های سفرهای پایلوت"></div>
-
 <aside class="panel" id="panel">
-  <div class="head" style="display:flex;justify-content:space-between;align-items:start;gap:8px">
-    <h1>اطلس اماکن تاریخ اسلام<small>نسخه‌ی ۰ · پایلوت: مسیر امام حسین (ع)، ۶۰–۶۱ق</small></h1>
-    <button class="toggle" id="toggle" aria-expanded="true">جمع کردن</button>
+  <div class="head">
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
+      <h1>اطلس اماکن تاریخ اسلام<small id="sub">پیش‌نمایش · هر دوره لایه‌ای است که می‌توان روشن یا خاموش کرد</small></h1>
+      <button class="toggle" id="toggle" aria-expanded="true">جمع کردن</button>
+    </div>
+    <!-- Shown while a draft phase is on (P2-14d); inside .head so it stays visible when the phone panel is collapsed. -->
+    <div class="draftbar" id="draftbar" role="status"></div>
   </div>
   <div><span class="draft" id="draft">پیش‌نویس · تأیید رهبر هنوز نه</span></div>
+
+  <section class="search" role="search">
+    <h2><label for="q">جست‌وجوی مکان</label></h2>
+    <input type="search" id="q" placeholder="نام فارسی، عربی یا امروزی؛ مثلاً کوفه یا الكوفة" autocomplete="off" aria-controls="hits" aria-describedby="hitsnote">
+    <span id="hitsnote" hidden>در همه‌ی دوره‌ها جست‌وجو می‌کند؛ مکانی از دوره‌ی خاموش آن دوره را روشن می‌کند.</span>
+    <ul class="hits" id="hits" aria-live="polite"></ul>
+  </section>
+
+  <section>
+    <h2>دوره‌ها</h2>
+    <div class="phases" id="phases" role="group" aria-label="دوره‌ها (لایه‌ها)"></div>
+  </section>
 
   <section>
     <h2>دسته‌ها</h2>
@@ -163,7 +236,7 @@ ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
   </section>
 
   <footer>
-    منازل و روایت‌ها: داده‌ی ادغام‌شده‌ی پایلوت از متن‌های OpenITI (طبری، ارشاد، اللهوف، یاقوت و…)، با نقل عربی و ترجمه‌ی فارسی خودمان.
+    مکان‌ها، رویدادها و روایت‌ها: داده‌ی ادغام‌شده‌ی هر دوره از متن‌های OpenITI (طبری، ارشاد، اللهوف، یاقوت و…)، با نقل عربی و ترجمه‌ی فارسی خودمان.
     اماکن و راه‌های کهن: <a href="https://althurayya.github.io/" target="_blank" rel="noopener">al-Thurayya Gazetteer</a> (Romanov &amp; Seydi، بر پایه‌ی اطلس Cornu)، CC BY 4.0.
   </footer>
 </aside>
@@ -178,11 +251,14 @@ ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
   <button id="tlall" title="نمایش همه‌ی رویدادها، از جمله بی‌تاریخ‌ها">همه</button>
 </div>
 
+<!-- After the panel and the timeline in the DOM, so keyboard users reach search and the list before the map's markers. -->
+<div id="map" role="region" aria-label="کره‌ی زمین با مکان‌ها و سفرهای دوره‌های روشن"></div>
+
 <!-- Served from this site, not a CDN: a hanging CDN used to stop the whole page (task 13). Same pinned versions. -->
 <script src="quickwin/vendor/maplibre-gl-5.6.0.js"></script>
 <script src="quickwin/vendor/topojson-client-3.1.0.min.js"></script>
 <script>
-// If MapLibre did not load or WebGL is unavailable, the list, tabs and timeline still work:
+// If MapLibre did not load or WebGL is unavailable, the list, tabs, search and timeline still work:
 // `map` becomes an inert stand-in that accepts every call, and the map area shows a short note.
 const inert = new Proxy(function () {}, { get: (t, k) => k === "then" ? undefined : k === Symbol.toPrimitive ? () => 0 : inert,
   apply: () => inert, construct: () => inert });
@@ -192,19 +268,37 @@ function mapUnavailable(why) {
   m.innerHTML = '<p style="position:absolute;top:45%;inset-inline:16px;text-align:center;color:#9aa6b2">نقشه در این مرورگر بارگیری نشد. فهرست منزل‌ها و روایت‌ها در کنار صفحه کار می‌کند.</p>';
   return inert;
 }
-const JCOLOR = { "husayn-journey-60-61": "--gold", "muslim-journey-60": "--lapis", "captives-journey-61": "--warn", other: "--dot" };
+// Pilot journeys keep their colours; any other journey gets a stable colour from its id.
+const JCOLOR = { "husayn-journey-60-61": "--gold", "muslim-journey-60": "--lapis", "captives-journey-61": "--warn" };
+const PALETTE = ["#4fb3a9", "#c27bd1", "#7fb36a", "#d46a6a", "#6aa0d4", "#d4b16a", "#e08fb0", "#9fd0d6"];
 const BOUNDS = { w: -18, e: 80, s: 5, n: 50 };       // camera stays over the Islamic world
 const KEY = new Set(["medina", "mecca", "karbala", "kufa", "damascus"]);
 const CERT = { certain: "قطعی", probable: "محتمل", disputed: "مورد اختلاف", approximate: "تقریبی", unknown: "نامعلوم" };
 const STATUS = { standing: "برپاست", rebuilt: "بازسازی‌شده", ruins: "ویرانه", destroyed: "از میان رفته", unknown: "وضع امروز نامعلوم", not_applicable: "" };
 const PERSP = { shia: "شیعی", sunni: "اهل‌سنت", other: "دیگر" };
+// P2-14c: zooming into cities. Raster tiles fade in from BASE_Z (fully shown at BASE_Z + 1.5); places that share one
+// coordinate fan out from EXPAND_Z; markers whose dots would overlap merge below that (CLUSTER_PX apart on screen).
+const BASE_Z = 8, EXPAND_Z = 12, CLUSTER_PX = 18, LABEL_Z = 5.2;
+// Tile hosts: no API key, attribution shown in the basemap box while tiles are visible. If a host is blocked the
+// land outline stays underneath and the box says so.
+const BASEMAPS = {
+  streets: { name: "خیابان", tiles: ["a", "b", "c", "d"].map(h => `https://${h}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png`),
+    attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' },
+  satellite: { name: "ماهواره", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+    attr: 'تصویر: <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>، Maxar، Earthstar Geographics و جامعه‌ی کاربران GIS' },
+};
+// P2-14d: a phase flagged `draft` in phases.json (built by scripts/build_geojson.py) is labelled on every item.
+const DRAFT = "پیش‌نویس، راستی‌آزمایی‌نشده";
+const DRAFT_WHY = "داده‌ی این دوره ادغام ماشینی برش‌های پژوهش است: هنوز بازبینی مستقل نشده و رهبر پروژه آن را تأیید نکرده است. نشان ✓ کنار روایت فقط یعنی نقل در فایل OpenITI منبع پیدا شد.";
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const fa = n => Number(n).toLocaleString("fa-IR");
+const fa = n => Number(n).toLocaleString("fa-IR", { useGrouping: false });
 const faDigits = s => String(s).replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const $ = id => document.getElementById(id);
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+const jcolor = id => JCOLOR[id] ? css(JCOLOR[id]) : PALETTE[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+const yearText = y => y > 0 ? `${fa(y)}ق` : `${fa(-y)} سال پیش از هجرت`;   // sourced years only (year < 0 = before the hijra)
 
 const ML = window.maplibregl || inert;
 let map;
@@ -214,92 +308,388 @@ map = new maplibregl.Map({
   style: { version: 8, projection: { type: "globe" }, sources: {},
     layers: [{ id: "bg", type: "background", paint: { "background-color": css("--sea") } }],
     sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.2, 7, 0] } },
-  center: [42, 27], zoom: 3, minZoom: 2.2, maxZoom: 11, attributionControl: false
+  center: [42, 27], zoom: 3, minZoom: 2.2, maxZoom: 18, attributionControl: false
 });
 } catch (e) { map = mapUnavailable(e.message); }
 map.addControl(new ML.NavigationControl({ showCompass: false }), "top-left");
 const wide = () => innerWidth > 720;
-map.setPadding(wide() ? { right: 400, bottom: 100 } : { top: 100 });
+// Phone: the panel covers the lower half (unless collapsed), so a focused place is centred in the visible part above it.
+const pad = () => map.setPadding(wide() ? { top: 0, right: 400, bottom: 100 }
+  : { top: 100, right: 0, bottom: document.getElementById("panel").getBoundingClientRect().height });
+pad();
+addEventListener("resize", pad);
 map.on("moveend", () => {
   const c = map.getCenter();
   const lng = Math.min(BOUNDS.e, Math.max(BOUNDS.w, c.lng)), lat = Math.min(BOUNDS.n, Math.max(BOUNDS.s, c.lat));
   if (lng !== c.lng || lat !== c.lat) map.easeTo({ center: [lng, lat], duration: 400 });
 });
 
-let A, PLACES = new Map(), current = { tab: 0 }, markers = new Map();
-// Filters: categories (proposal.md labels) and the timeline step. TL.step === TL.n means "all events".
+// ---- phases (P2-14a): data/phases.json lists them; a phase's own files are fetched when it is first shown ----
+let IDX = null;                       // phases.json
+const PH = new Map();                 // phase id -> { meta, atlas, places, legs, extents } once loaded
+const loading = new Map();            // phase id -> pending fetch
+const active = new Set();             // phases shown
+// A: the union of the shown phases (an id in two phases: the first phase in index order wins).
+let A = null, PLACES = new Map(), EPH = new Map(), current = { tab: null }, markers = new Map(), markerObjs = [], mapReady = false, quiet = false;
 const CATS = { journey: "سفرها و منزلگاه‌ها", political: "رویدادهای سیاسی", battle: "جنگ‌ها و اردوگاه‌ها",
                sacred_site: "مساجد و حرم‌ها", grave: "قبور", historic_place: "شهرها و اماکن تاریخی" };
 const MONTHS = ["محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذی‌القعده", "ذی‌الحجه"];
 const on = new Set(Object.keys(CATS));
 const TL = { n: 0, step: 0, idx: new Map(), timer: null };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const data = Promise.all(["data/atlas.json", "data/places.geojson", "data/journeys.geojson", "data/extents.geojson"].map(getJSON));
+const meta = id => IDX.phases.find(p => p.id === id);
+const isDraft = id => !!meta(id)?.draft;
+const dtag = () => { const t = el("span", "dtag", "پیش‌نویس"); t.title = `${DRAFT}. ${DRAFT_WHY}`; return t; };
+const draftBadge = text => { const b = el("span", "badge draftb", text || DRAFT); b.title = DRAFT_WHY; return b; };
 
-data.then(([atlas, places]) => {
-  A = atlas;
-  for (const f of places.features) PLACES.set(f.properties.id, f);
-  const narr = Object.values(A.events).flatMap(e => e.narrations);
-  $("draft").textContent = `پیش‌نویس · ${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده؛ تأیید رهبر هنوز نه`;
-  TL.n = A.timeline.length; TL.step = TL.n;
-  A.timeline.forEach((id, i) => TL.idx.set(id, i));
-  renderChips(); renderTimeline(); renderTabs(); renderLegend(); route();
+getJSON("data/phases.json").then(async idx => {
+  IDX = idx;
+  if (!IDX.phases.length) throw new Error("no phases built");
+  renderPhases(); initTimeline(); initSearch();
+  const first = IDX.phases.filter(p => p.default).map(p => p.id);
+  if (!first.length) first.push(IDX.phases[0].id);
+  await Promise.all(first.map(loadPhase));
+  first.forEach(id => active.add(id));
+  rebuild(true);
 }).catch(err => { $("detail").replaceChildren(el("p", null, "بارگذاری داده ناموفق بود: " + err.message)); });
 
+function loadPhase(id) {
+  if (PH.has(id)) return Promise.resolve(PH.get(id));
+  if (!loading.has(id)) loading.set(id, Promise.all(["atlas.json", "places.geojson", "journeys.geojson", "extents.geojson"]
+      .map(f => getJSON(`data/${encodeURIComponent(id)}/${f}`)))
+    .then(([atlas, places, legs, extents]) => { const p = { meta: meta(id), atlas, places, legs, extents }; PH.set(id, p); return p; })
+    .finally(() => loading.delete(id)));
+  return loading.get(id);
+}
+async function setPhase(id, show) {
+  const b = $("phases").querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (show) {
+    b?.setAttribute("aria-busy", "true");
+    try { await loadPhase(id); }
+    catch (err) { b?.removeAttribute("aria-busy"); $("detail").replaceChildren(el("p", null, "بارگذاری دوره ناموفق بود: " + err.message)); return false; }
+    b?.removeAttribute("aria-busy");
+    active.add(id);
+  } else active.delete(id);
+  rebuild();
+  return true;
+}
+const shownPhases = () => IDX.phases.filter(p => active.has(p.id) && PH.has(p.id)).map(p => PH.get(p.id));
+
+function rebuild(fromLink) {
+  stop();
+  const list = shownPhases();
+  A = { events: {}, places: {}, sources: {}, persons: {}, journeys: [], other: [], timeline: [], undated: [] };
+  EPH = new Map(); PLACES = new Map();
+  for (const { meta: m, atlas } of list) {
+    for (const [id, e] of Object.entries(atlas.events)) if (!(id in A.events)) { A.events[id] = e; EPH.set(id, m.id); }
+    for (const k of ["places", "sources", "persons"]) for (const [id, v] of Object.entries(atlas[k])) if (!(id in A[k])) A[k][id] = v;
+    const mine = id => EPH.get(id) === m.id;
+    for (const j of atlas.journeys) A.journeys.push({ id: j.id, title: j.title_fa.split("(")[0].trim() || j.title_fa, ids: j.event_ids.filter(mine),
+                                                      roads: j.roads, phase: m.id, color: jcolor(j.id) });
+    const other = atlas.other_event_ids.filter(mine);
+    if (other.length) A.other.push({ id: "other:" + m.id, phase: m.id, ids: other, color: m.color,
+      title: list.length > 1 ? `بیرون از سفرها · ${m.title_fa}` : "رویدادهای بیرون از سفرها" });
+    A.timeline.push(...atlas.timeline.filter(([id]) => mine(id)));
+    A.undated.push(...atlas.undated_event_ids.filter(mine));
+  }
+  A.timeline.sort((a, b) => a[1] - b[1]);              // stable: keeps each phase's own order for equal keys
+  A.timeline = A.timeline.map(([id]) => id);
+  for (const { meta: m, places } of list) for (const f of places.features) {
+    const p = f.properties, ids = p.event_ids.filter(id => EPH.has(id));
+    if (!PLACES.has(p.id)) PLACES.set(p.id, { ...f, properties: { ...p, event_ids: ids, phases: [m.id] } });
+    else { const q = PLACES.get(p.id).properties; q.phases.push(m.id); for (const id of ids) if (!q.event_ids.includes(id)) q.event_ids.push(id); }
+  }
+  TL.n = A.timeline.length; TL.step = TL.n; TL.idx = new Map(A.timeline.map((id, i) => [id, i]));
+
+  for (const b of $("phases").children) b.setAttribute("aria-pressed", String(active.has(b.dataset.id)));
+  $("sub").textContent = list.length ? "پیش‌نمایش · دوره‌های روشن: " + list.map(p => p.meta.title_fa).join("، ") : "پیش‌نمایش · هیچ دوره‌ای روشن نیست";
+  const narr = Object.values(A.events).flatMap(e => e.narrations);
+  $("draft").textContent = `پیش‌نویس · ${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده؛ تأیید رهبر هنوز نه`;
+  const drafts = list.filter(p => p.meta.draft), bar = $("draftbar");
+  bar.classList.toggle("on", drafts.length > 0);
+  bar.replaceChildren(...(drafts.length ? [el("b", null, DRAFT), el("span", "why",
+    ` · لایه‌ی ${drafts.map(p => `«${p.meta.title_fa}»`).join("، ")} روشن است. ${DRAFT_WHY} هر مکان، رویداد و روایت این لایه برچسب «پیش‌نویس» دارد.`),
+    el("span", "short", ` · لایه‌ی ${drafts.map(p => `«${p.meta.title_fa.split(":")[0]}»`).join("، ")} روشن است`)] : []));
+  // Station rows and markers still hold the previous phases' ids: clear them before anything filters them.
+  $("stations").replaceChildren();
+  renderChips(); refreshTimeline(); syncMap(); renderTabs(); renderLegend();
+  quiet = !fromLink; try { route(!fromLink); } finally { quiet = false; }
+}
+
+function renderPhases() {
+  $("phases").replaceChildren(...IDX.phases.map(p => {
+    const b = el("button");
+    b.dataset.id = p.id; b.style.setProperty("--pc", p.color);
+    b.setAttribute("aria-pressed", "false");
+    const span = p.span ? (p.span[0] === p.span[1] ? yearText(p.span[0]) : `${yearText(p.span[0]).replace(/ق$/, "")} تا ${yearText(p.span[1])}`) : "";
+    const t = el("span", null, p.title_fa);
+    if (p.draft) t.append(dtag());
+    b.append(el("i"), t, el("span", "n", `${fa(p.counts.places)} مکان · ${fa(p.counts.events)} رویداد`),
+             el("span", "sub", span && `سال‌های رویدادها (به تاریخ منابع): ${span}`));
+    b.onclick = () => { if (!b.hasAttribute("aria-busy")) setPhase(p.id, !active.has(p.id)); };
+    return b;
+  }));
+}
+
+// ---- search by place name, over every phase (also those not shown) ----
+const norm = s => (s || "").normalize("NFKD").toLowerCase()
+  .replace(/[̀-ًͯ-ٰٟۖ-ۭـ‌‏‎]/g, "")
+  .replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ةۀ]/g, "ه").replace(/[ٱأإآ]/g, "ا").replace(/ؤ/g, "و").replace(/ئ/g, "ی")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+let INDEX = [];
+function initSearch() {
+  const by = new Map();
+  for (const p of IDX.phases) for (const [id, name, ar, alt] of p.places) {
+    if (!by.has(id)) by.set(id, { id, name, ar, words: [], phases: [] });
+    const h = by.get(id); h.phases.push(p.id);
+    for (const w of [name, ar, alt]) { const n = norm(w); if (n && !h.words.includes(n)) h.words.push(n); }
+  }
+  INDEX = [...by.values()];
+  const q = $("q"), hits = $("hits");
+  q.oninput = () => showHits(q.value);
+  q.onkeydown = e => {
+    if (e.key === "Enter") { hits.querySelector("button")?.click(); e.preventDefault(); }
+    else if (e.key === "ArrowDown") { hits.querySelector("button")?.focus(); e.preventDefault(); }
+    else if (e.key === "Escape") { q.value = ""; showHits(""); }
+  };
+  hits.onkeydown = e => {
+    const bs = [...hits.querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" && i < bs.length - 1) { bs[i + 1].focus(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { (i > 0 ? bs[i - 1] : q).focus(); e.preventDefault(); }
+    else if (e.key === "Escape") { q.focus(); }
+  };
+}
+function showHits(text) {
+  const q = norm(text), hits = $("hits");
+  if (!q) return hits.replaceChildren();
+  const rank = h => h.words.some(w => w.startsWith(q)) ? 0 : h.words.some(w => w.split(" ").some(x => x.startsWith(q))) ? 1
+    : h.words.some(w => w.includes(q)) ? 2 : -1;
+  const found = INDEX.map(h => [rank(h), h]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length).slice(0, 10);
+  if (!found.length) return hits.replaceChildren(el("li", "none", "مکانی با این نام در دوره‌های ساخته‌شده نیست."));
+  hits.replaceChildren(...found.map(([, h]) => {
+    const li = el("li"), b = el("button", null, h.name);
+    if (h.ar) { const a = el("span", "ar sub", "  " + h.ar); a.lang = "ar"; b.append(a); }
+    for (const pid of h.phases) { const m = meta(pid), t = el("span", "ph"); t.style.setProperty("--pc", m.color);
+      t.append(el("i"), document.createTextNode(m.title_fa.split(":")[0] + (m.draft ? " (پیش‌نویس)" : "") + (active.has(pid) ? "" : " (خاموش)"))); b.append(t); }
+    b.onclick = () => { location.hash === `#place=${encodeURIComponent(h.id)}` ? route() : go("place", h.id); };
+    li.append(b); return li;
+  }));
+}
+
+// ---- map layers ----
+const EMPTY = () => ({ type: "FeatureCollection", features: [] });
 map.on("load", async () => {
-  const [[, places, legs, extents], topo, roads] = await Promise.all([data,
-    getJSON("quickwin/countries-110m.json"), getJSON("quickwin/routes.json")]);
+  const [topo, roads] = await Promise.all([getJSON("quickwin/countries-110m.json"), getJSON("quickwin/routes.json")]);
   map.addSource("land", { type: "geojson", data: topojson.feature(topo, topo.objects.countries) });
   map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": css("--land") } });
   map.addLayer({ id: "borders", type: "line", source: "land", paint: { "line-color": css("--border"), "line-width": 0.5 } });
+  addBasemaps();
   map.addSource("roads", { type: "geojson", data: { type: "FeatureCollection",
     features: roads.map(c => ({ type: "Feature", geometry: { type: "LineString", coordinates: c } })) } });
   map.addLayer({ id: "roads", type: "line", source: "roads",
     paint: { "line-color": css("--road"), "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.4, 8, 1.2] } });
-
   // Extents: `area` = soft fill, `approximate` = dashed outline (where the place may be).
-  map.addSource("extents", { type: "geojson", data: extents });
+  map.addSource("extents", { type: "geojson", data: EMPTY() });
   map.addLayer({ id: "extent-fill", type: "fill", source: "extents", minzoom: 5,
-    paint: { "fill-color": css("--muted"), "fill-opacity": ["case", ["==", ["get", "resolution"], "area"], 0.14, 0.05] } });
+    // Fainter at city zoom, where the street/satellite tiles are underneath.
+    paint: { "fill-color": css("--muted"), "fill-opacity": ["interpolate", ["linear"], ["zoom"],
+      9, ["case", ["==", ["get", "resolution"], "area"], 0.14, 0.05], 12, ["case", ["==", ["get", "resolution"], "area"], 0.04, 0.03]] } });
   map.addLayer({ id: "extent-line", type: "line", source: "extents", minzoom: 5,
     paint: { "line-color": css("--muted"), "line-width": 1, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
-
   // Journey legs: solid on al-Thurayya roads, dashed when straight (no road claimed).
   // Imam Husayn's journey is drawn on top where journeys share a road.
-  for (const f of legs.features) { const j = f.properties.journey_id;
-    f.properties.c = css(JCOLOR[j] || "--gold"); f.properties.z = j === "husayn-journey-60-61" ? 2 : 1; }
-  map.addSource("legs", { type: "geojson", data: legs });
+  map.addSource("legs", { type: "geojson", data: EMPTY() });
   map.addLayer({ id: "legs-road", type: "line", source: "legs", filter: ["==", ["get", "via"], "thurayya"],
     layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "z"] }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
   map.addLayer({ id: "legs-straight", type: "line", source: "legs", filter: ["==", ["get", "via"], "straight"],
     paint: { "line-color": ["get", "c"], "line-width": 2.5, "line-dasharray": [2, 2] } });
-
-  // One clickable marker per distinct coordinate; key cities keep their label when zoomed out.
-  const colorOf = new Map();
-  for (const j of A.journeys) for (const id of j.event_ids) for (const p of A.events[id].place_ids)
-    if (!colorOf.has(p)) colorOf.set(p, JCOLOR[j.id]);
-  const at = new Map();
-  for (const f of places.features) {
-    const k = f.geometry.coordinates.join(","), p = f.properties;
-    if (!at.has(k)) at.set(k, []);
-    at.get(k).push(p);
-  }
-  for (const group of at.values()) {
-    group.sort((a, b) => (KEY.has(b.id) - KEY.has(a.id)) || (b.event_ids.length - a.event_ids.length));
-    const p = group[0], b = el("button", "mk" + (KEY.has(p.id) ? " key" : ""));
-    b.style.setProperty("--jc", css(colorOf.get(p.id) || "--dot"));
-    b.append(el("b", null, group.length > 1 ? `${p.name_fa} (+${fa(group.length - 1)})` : p.name_fa), el("i"));
-    b.setAttribute("aria-label", group.map(g => g.name_fa).join("، "));
-    b.onclick = () => go("place", p.id);
-    const m = new ML.Marker({ element: b, anchor: "bottom" }).setLngLat(PLACES.get(p.id).geometry.coordinates).addTo(map);
-    for (const g of group) markers.set(g.id, { el: b, group });
-  }
-  const syncLabels = () => document.body.classList.toggle("lo", map.getZoom() < 5.2);
-  map.on("zoom", syncLabels); syncLabels();
-  applyFilters();
+  map.on("move", queueLayout);
+  addEventListener("resize", queueLayout);
+  mapReady = true;
+  if (A) syncMap();
 });
 
-// ---- filters and timeline (task 11) ----
+// ---- detailed basemap (P2-14c) ----
+let basemap = "streets";
+try { if (localStorage.getItem("atlas.basemap") in BASEMAPS) basemap = localStorage.getItem("atlas.basemap"); } catch (e) {}
+function addBasemaps() {
+  for (const [id, b] of Object.entries(BASEMAPS)) {
+    map.addSource("base-" + id, { type: "raster", tiles: b.tiles, tileSize: 256, maxzoom: 18 });
+    map.addLayer({ id: "base-" + id, type: "raster", source: "base-" + id, minzoom: BASE_Z,
+      layout: { visibility: id === basemap ? "visible" : "none" },
+      paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], BASE_Z, 0, BASE_Z + 1.5, id === "satellite" ? 0.9 : 1],
+               "raster-fade-duration": reduced ? 0 : 300 } });
+  }
+  const box = el("div", "maplibregl-ctrl basemap"), seg = el("div", "seg"), attr = el("div", "attr"), note = el("div", "note");
+  box.setAttribute("role", "group"); box.setAttribute("aria-label", "نقشه‌ی زمینه در بزرگ‌نمایی زیاد");
+  const failed = new Set();
+  const sync = () => {
+    seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === basemap)));
+    attr.innerHTML = BASEMAPS[basemap].attr;
+    note.textContent = failed.has(basemap) ? "کاشی‌های این نقشه بارگیری نشد؛ مرز کشورها و نشانه‌ها همچنان کار می‌کنند." : "";
+    note.hidden = !failed.has(basemap);
+  };
+  for (const [id, b] of Object.entries(BASEMAPS)) {
+    const btn = el("button", null, b.name);
+    btn.type = "button"; btn.dataset.id = id;
+    btn.onclick = () => {
+      basemap = id;
+      try { localStorage.setItem("atlas.basemap", id); } catch (e) {}
+      for (const k of Object.keys(BASEMAPS)) map.setLayoutProperty("base-" + k, "visibility", k === id ? "visible" : "none");
+      sync();
+    };
+    seg.append(btn);
+  }
+  box.append(seg, note, attr);
+  map.addControl({ onAdd: () => box, onRemove: () => box.remove() }, "top-left");
+  map.on("error", e => {           // a blocked or failing tile host: keep the globe, say so in the box
+    const id = (e.sourceId || "").replace(/^base-/, "");
+    if (id in BASEMAPS) { if (!failed.has(id)) { failed.add(id); sync(); } }
+    else console.warn(e.error || e);
+  });
+  const show = () => { box.hidden = map.getZoom() < BASE_Z; };
+  map.on("zoom", show);
+  sync(); show();
+}
+
+function syncMap() {
+  markerObjs.forEach(m => m.remove()); markerObjs = []; markers.clear();
+  if (!mapReady) return;
+  const list = shownPhases(), all = k => ({ type: "FeatureCollection", features: list.flatMap(p => p[k].features) });
+  const legs = all("legs");
+  legs.features = legs.features.map(f => ({ ...f, properties: { ...f.properties, c: jcolor(f.properties.journey_id),
+    z: f.properties.journey_id === "husayn-journey-60-61" ? 2 : 1 } }));
+  map.getSource("legs").setData(legs);
+  map.getSource("extents").setData(all("extents"));
+  // One marker per place; places that share a coordinate form a group (layout() decides what is drawn).
+  const colorOf = new Map();
+  for (const j of A.journeys) for (const id of j.ids) for (const p of A.events[id].place_ids) if (!colorOf.has(p)) colorOf.set(p, j.color);
+  const at = new Map();
+  for (const f of PLACES.values()) {
+    const k = f.geometry.coordinates.join(",");
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(f.properties);
+  }
+  GROUPS = [];
+  for (const group of at.values()) {
+    // The group's anchor is the place the coordinate belongs to (a city: resolution area/point); the others only
+    // borrowed it because their own spot is not recorded ("shared": never drawn as if they were at a precise spot).
+    const own = p => p.resolution === "area" || p.resolution === "point";
+    group.sort((a, b) => (own(b) - own(a)) || (KEY.has(b.id) - KEY.has(a.id)) || (b.event_ids.length - a.event_ids.length));
+    const ll = PLACES.get(group[0].id).geometry.coordinates;
+    const recs = group.map((p, k) => {
+      const b = el("button", "mk" + (KEY.has(p.id) ? " key" : "")), label = el("b");
+      b.type = "button"; b.hidden = true; b.dataset.id = p.id;
+      b.style.setProperty("--jc", colorOf.get(p.id) || meta(p.phases[0]).color);
+      b.append(el("i"), label);
+      const marker = new ML.Marker({ element: b, anchor: "center" }).setLngLat(ll).addTo(map);
+      const anchor = group.length > 1 && k === 0 && own(p), shared = group.length > 1 && !anchor;
+      const r = { id: p.id, p, el: b, label, marker, group, ll, anchor, shared, prio: (KEY.has(p.id) ? 1000 : 0) + p.event_ids.length, item: null };
+      b.onclick = () => clickMarker(r);
+      markerObjs.push(marker); markers.set(p.id, r);
+      return r;
+    });
+    GROUPS.push({ ll, recs });
+  }
+  applyFilters();
+}
+
+// Marker layout (P2-14c), run on every map move (once per frame) and after filters change:
+//  1. below EXPAND_Z a coordinate group is drawn as its first place, labelled "+n"; from EXPAND_Z its places fan out
+//     in a column west of the shared point, each with a dashed leader line to it (their exact spots are not recorded);
+//  2. markers whose dots would overlap on screen merge into the one with the highest priority (current place, key
+//     cities, most events) - clicking a merged marker zooms in;
+//  3. labels are placed by priority and hidden where they would cover a label or dot already placed; below
+//     LABEL_Z only key cities and the current place keep a label.
+let GROUPS = [], currentPlace = null, zoomOnFocus = null, layoutQueued = false;
+function queueLayout() {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => { layoutQueued = false; layout(); });
+}
+function layout() {
+  if (!mapReady || !A) return;
+  const z = map.getZoom(), expand = z >= EXPAND_Z, cur = currentPlace;
+  const passes = r => !r.p.event_ids.length || r.p.event_ids.some(catOk);
+  const items = [];
+  for (const g of GROUPS) {
+    const rs = g.recs.filter(passes);
+    if (!rs.length) continue;
+    const pt = map.project(g.ll);
+    if (expand && rs.length > 1) {
+      const fan = rs.filter(r => !r.anchor);
+      if (fan.length < rs.length) items.push({ rep: rs[0], recs: [rs[0]], x: pt.x, y: pt.y, off: [0, 0], side: false, hub: true });
+      const east = pt.x < 280;           // too close to the left edge (or the map controls): fan out to the right
+      fan.forEach((r, k) => {
+        const off = [east ? 38 : -38, Math.round((k - (fan.length - 1) / 2) * 24)];
+        items.push({ rep: r, recs: [r], x: pt.x + off[0], y: pt.y + off[1], off, side: true, east });
+      });
+    }
+    else items.push({ rep: rs.find(r => r.id === cur) || rs[0], recs: rs, x: pt.x, y: pt.y, off: [0, 0], side: false });
+  }
+  const prio = it => (it.recs.some(r => r.id === cur) ? 1e6 : 0) + Math.max(...it.recs.map(r => r.prio));
+  items.sort((a, b) => prio(b) - prio(a));
+  const placed = [];
+  for (const it of items) {
+    const near = !it.side && !it.hub && placed.find(q => !q.side && !q.hub && Math.abs(q.x - it.x) < CLUSTER_PX && Math.abs(q.y - it.y) < CLUSTER_PX);
+    if (near) near.merged.push(it); else { it.merged = [it]; placed.push(it); }
+  }
+  const dots = placed.map(it => [it.x - 8, it.y - 8, it.x + 8, it.y + 8]), labels = [];
+  const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const shownRecs = new Set();
+  placed.forEach((it, i) => {
+    const all = it.merged.flatMap(m => m.recs), ids = all.flatMap(r => r.p.event_ids), r = it.rep, b = r.el;
+    const isCur = all.some(x => x.id === cur), more = all.length - 1;
+    const text = r.p.name_fa + (more ? ` (+${fa(more)})` : "");
+    const dim = !ids.some(shown);
+    const w = text.length * 6.6 + 14, h = 19;
+    const box = it.side ? (it.east ? [it.x + 6, it.y - h / 2, it.x + 12 + w, it.y + h / 2] : [it.x - 12 - w, it.y - h / 2, it.x - 6, it.y + h / 2]) : [it.x - w / 2, it.y - 10 - h, it.x + w / 2, it.y - 9];
+    let lab = !dim && (z >= LABEL_Z || KEY.has(r.id) || isCur);
+    if (lab && !isCur) lab = !dots.some((d, j) => j !== i && hit(d, box)) && !labels.some(l => hit(l, box));
+    if (lab) labels.push(box);
+    it.mergedPlaces = it.merged.length > 1;
+    shownRecs.add(r); r.item = it;
+    r.marker.setOffset(it.off);
+    if (r.label.textContent !== text) r.label.textContent = text;
+    b.hidden = false;
+    b.classList.toggle("side", it.side);
+    b.classList.toggle("east", !!it.east);
+    b.classList.toggle("nocoord", it.side && r.shared);
+    b.classList.toggle("clu", more > 0);
+    b.classList.toggle("dim", dim);
+    b.classList.toggle("nolabel", !lab);
+    if (isCur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    const names = all.map(x => x.p.name_fa).join("، ");
+    const hub = it.side ? r.group.find(g => g.id !== r.id && (g.resolution === "area" || g.resolution === "point")) : null;
+    const noSpot = `جای دقیق ${r.p.name_fa} ثبت نشده${hub ? ` (فقط می‌دانیم در ${hub.name_fa} است)` : ""}؛ نشانه‌ی توخالی کنار نقطه‌ی مشترک چیده شده و خط‌چین به آن می‌رسد`;
+    b.setAttribute("aria-label", it.mergedPlaces ? `${fa(all.length)} مکان نزدیک هم: ${names}. بزرگ‌نمایی`
+      : it.side ? `${names}. ${noSpot}` : names);
+    b.title = it.side ? noSpot + "." : "";
+    let lead = b.querySelector("s");
+    if (it.side) {
+      if (!lead) { lead = el("s"); lead.setAttribute("aria-hidden", "true"); b.prepend(lead); }
+      lead.style.width = Math.hypot(...it.off) + "px";
+      lead.style.transform = `rotate(${Math.atan2(-it.off[1], -it.off[0])}rad)`;
+    } else lead?.remove();
+  });
+  for (const r of markers.values()) if (!shownRecs.has(r)) { r.el.hidden = true; r.item = null; r.el.removeAttribute("aria-current"); }
+}
+function clickMarker(r) {
+  const it = r.item;
+  if (!it) return;
+  if (it.mergedPlaces) {          // several places too close to tell apart at this zoom: zoom in until they part
+    const lls = it.merged.flatMap(m => m.recs.map(x => x.ll));
+    const bounds = lls.reduce((b, ll) => b.extend(ll), new ML.LngLatBounds(lls[0], lls[0]));
+    const fit = map.cameraForBounds(bounds, { padding: 70 }) || {};
+    const cam = { center: fit.center || map.unproject([it.x, it.y]),
+                  zoom: Math.min(18, Math.max(map.getZoom() + 1.5, fit.zoom ?? 0)) };
+    return reduced ? map.jumpTo(cam) : map.easeTo({ ...cam, duration: 700 });
+  }
+  if (it.recs.length > 1 && map.getZoom() < EXPAND_Z) zoomOnFocus = EXPAND_Z + 1;   // a city with places inside it: open it
+  location.hash === `#place=${encodeURIComponent(r.id)}` ? route() : go("place", r.id);
+}
+
+// ---- filters and timeline (task 11; across the shown phases since P2-14a) ----
 const catOk = id => A.events[id].categories.some(c => on.has(c));
 const timeOk = id => TL.step >= TL.n || (TL.idx.has(id) && TL.idx.get(id) <= TL.step);
 const shown = id => catOk(id) && timeOk(id);
@@ -309,34 +699,53 @@ function renderChips() {
   for (const e of Object.values(A.events)) for (const c of e.categories) count[c] = (count[c] || 0) + 1;
   $("chips").replaceChildren(...Object.keys(CATS).filter(c => count[c]).map(c => {
     const b = el("button", null, `${CATS[c]} (${fa(count[c])})`);
-    b.setAttribute("aria-pressed", "true");
+    b.setAttribute("aria-pressed", String(on.has(c)));
     b.onclick = () => { on.has(c) ? on.delete(c) : on.add(c); b.setAttribute("aria-pressed", String(on.has(c))); applyFilters(); };
     return b;
   }));
 }
 
-function renderTimeline() {
+function initTimeline() {
   const r = $("tlr");
-  r.max = TL.n; r.value = TL.n;
   r.oninput = () => { stop(); setStep(+r.value, true); };
   $("tlall").onclick = () => { stop(); setStep(TL.n); };
   $("play").onclick = () => TL.timer ? stop() : play();
-  // A tick where the month (or, after the pilot's range, the year) changes. Steps are events, not equal times.
-  drawTicks(); addEventListener("resize", drawTicks);
-  caption();
+  addEventListener("resize", () => A && drawTicks());
 }
+function refreshTimeline() {
+  const r = $("tlr");
+  r.max = TL.n; r.value = TL.n; r.disabled = TL.n === 0; $("play").disabled = TL.n === 0;
+  drawTicks(); caption();
+}
+// Steps are events, not equal times. Ticks sit where the sourced month changes (one or two years shown) or the
+// sourced year changes (longer spans, e.g. up to 656), preferring round years where labels would collide.
 function drawTicks() {
   const width = $("tlr").clientWidth || 300, gap = 100 * 64 / width;   // keep labels ~64px apart
-  const ticks = [], keyOf = id => { const e = A.events[id]; return e.date.replace(/^حدود /, "").replace(/^\d+ /, ""); };
-  let last = null, lastPos = -100;
+  const years = new Set(A.timeline.map(id => A.events[id].y).filter(y => y != null));
+  const byYear = years.size > 4, cands = [];
+  let last = null;
   A.timeline.forEach((id, i) => {
-    const k = keyOf(id); if (!MONTHS.some(m => k.includes(m)) || k === last) return; last = k;   // year-only dates get no tick
-    const pos = 100 * i / TL.n;
-    if (pos - lastPos < gap) return; lastPos = pos;
-    const s = el("span", i === 0 ? "first" : null, faDigits(k.replace(/ق$/, "")));
-    s.style.right = pos + "%"; ticks.push(s);
+    const e = A.events[id];
+    if (e.y == null || (!byYear && !e.m)) return;                   // month view: year-only dates get no tick
+    const k = byYear ? `${e.y}` : `${e.y}/${e.m}`;
+    if (k === last) return;
+    const newYear = !last || last.split("/")[0] !== String(e.y);
+    last = k;
+    const round = [100, 50, 10, 5].find(r => e.y % r === 0) || 1;
+    cands.push({ i, e, score: (cands.length ? 0 : 1e6) + (newYear ? 1000 + round : 0) });
   });
-  $("tlticks").replaceChildren(...ticks);
+  if (cands.length > 1) cands.at(-1).score += 1e5;                 // both ends of the span get a label
+  const picked = [];
+  for (const c of [...cands].sort((a, b) => b.score - a.score || a.i - b.i)) {
+    const pos = 100 * c.i / Math.max(TL.n, 1);
+    if (picked.every(p => Math.abs(p.pos - pos) >= gap)) picked.push({ ...c, pos });
+  }
+  picked.sort((a, b) => a.pos - b.pos);
+  $("tlticks").replaceChildren(...picked.map((c, k) => {
+    const y = c.e.y, label = byYear ? (y > 0 ? `${fa(y)}ق` : `${fa(-y)} پ.ه`) : `${MONTHS[c.e.m - 1]} ${y > 0 ? fa(y) : fa(-y) + " پ.ه"}`;
+    const s = el("span", k === 0 && c.pos < 1 ? "first" : null, label);
+    s.style.right = c.pos + "%"; return s;
+  }));
 }
 
 function setStep(step, follow) {
@@ -348,12 +757,12 @@ function setStep(step, follow) {
     if (p && map.loaded()) {
       const c = PLACES.get(p).geometry.coordinates;
       reduced ? map.jumpTo({ center: c }) : map.easeTo({ center: c, duration: 900 });
-      document.querySelectorAll(".mk[aria-current]").forEach(m => m.removeAttribute("aria-current"));
-      markers.get(p)?.el.setAttribute("aria-current", "true");
+      currentPlace = p; queueLayout();
     }
   }
 }
 function play() {
+  if (!TL.n) return;
   if (TL.step >= TL.n) TL.step = -1;
   $("play").textContent = "❚❚"; $("play").setAttribute("aria-label", "توقف");
   const tick = () => {
@@ -370,8 +779,9 @@ function stop() {
 }
 function caption() {
   const c = $("tlcap");
+  if (!TL.n) return c.replaceChildren(el("b", null, "نوار زمان خالی است"), document.createTextNode(" · یک دوره را روشن کنید."));
   if (TL.step >= TL.n) {
-    const u = A.undated_event_ids.length;
+    const u = A.undated.length;
     c.replaceChildren(el("b", null, "همه‌ی رویدادها"),
       document.createTextNode(` · برای دیدن سفرها در زمان، دکمه‌ی پخش را بزنید یا نوار را بکشید.${u ? ` ${fa(u)} رویداد بی‌تاریخ فقط در این حالت دیده می‌شوند.` : ""}`));
     return;
@@ -379,6 +789,7 @@ function caption() {
   const id = A.timeline[TL.step], e = A.events[id], b = el("button", null, e.title_fa);
   b.onclick = () => { stop(); location.hash === `#event=${encodeURIComponent(id)}` ? showEvent(id) : go("event", id); };
   c.replaceChildren(el("b", null, `${fa(TL.step + 1)}/${fa(TL.n)} · ${faDigits(e.date)}`), document.createTextNode(" · "), b);
+  if (isDraft(EPH.get(id))) c.append(dtag());
   if (e.date_inferred) {
     const s = el("span", null, " · جایگاه برآوردی");
     s.title = "منبع روز دقیق را نمی‌گوید؛ جای این رویداد روی نوار از ترتیبش در سفر و ماه یا سال آن برآورد شده است.";
@@ -393,17 +804,11 @@ function applyFilters() {
   for (const li of rows) { const id = li.firstChild.dataset.id;
     li.hidden = !catOk(id); li.classList.toggle("future", !li.hidden && !timeOk(id)); }
   $("stations").querySelector("li.empty")?.remove();
-  if (rows.length && rows.every(li => li.hidden)) $("stations").append(el("li", "empty", "با دسته‌های انتخاب‌شده رویدادی در این سفر نیست."));
-  // Markers: hidden if none of their events is in a selected category; dimmed if none has happened yet.
-  const seen = new Set();
-  for (const { el: m, group } of markers.values()) {
-    if (seen.has(m)) continue; seen.add(m);
-    const ids = group.flatMap(g => g.event_ids);
-    m.hidden = ids.length > 0 && !ids.some(catOk);
-    m.classList.toggle("dim", !m.hidden && !ids.some(shown));
-  }
+  if (rows.length && rows.every(li => li.hidden)) $("stations").append(el("li", "empty", "با دسته‌های انتخاب‌شده رویدادی در این فهرست نیست."));
+  // Markers: hidden if none of their events is in a selected category; dimmed if none has happened yet (layout()).
+  layout();
   // Journey legs: drawn up to the timeline step; hidden with the "journey" category.
-  if (map.getLayer("legs-road")) {
+  if (mapReady) {
     const ok = on.has("journey") ? Object.keys(A.events).filter(shown) : [];
     for (const [layer, via] of [["legs-road", "thurayya"], ["legs-straight", "straight"]])
       map.setFilter(layer, ["all", ["==", ["get", "via"], via], ["in", ["get", "to_event"], ["literal", ok]]]);
@@ -411,28 +816,30 @@ function applyFilters() {
 }
 
 // ---- panel ----
-function tabsList() {
-  return [...A.journeys.map(j => ({ id: j.id, title: j.title_fa.split("(")[0].trim(), ids: j.event_ids, roads: j.roads })),
-          { id: "other", title: "رویدادهای بیرون از سفرها", ids: A.other_event_ids }];
-}
+const tabsList = () => [...A.journeys, ...A.other];
 function renderTabs() {
-  const tabs = $("tabs");
-  tabs.replaceChildren(...tabsList().map((t, i) => {
+  const ts = tabsList();
+  if (!ts.some(t => t.id === current.tab)) current.tab = ts[0]?.id ?? null;
+  $("tabs").replaceChildren(...ts.map(t => {
     const b = el("button");
-    b.style.setProperty("--jc", css(JCOLOR[t.id] || "--dot"));
+    b.style.setProperty("--jc", t.color);
     b.append(el("i"), document.createTextNode(`${t.title} (${fa(t.ids.length)})`));
-    b.onclick = () => { current.tab = i; showTab(); };
+    if (isDraft(t.phase)) b.append(dtag());
+    b.onclick = () => { current.tab = t.id; showTab(); };
     return b;
   }));
   showTab();
 }
 function showTab(selected) {
-  const t = tabsList()[current.tab];
-  $("tabs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === current.tab)));
+  const ts = tabsList(), t = ts.find(t => t.id === current.tab);
+  $("tabs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(ts[k].id === current.tab)));
+  if (!t) return $("stations").replaceChildren(el("li", "empty", "هیچ دوره‌ای روشن نیست."));
   $("stations").replaceChildren(...t.ids.map((id, k) => {
     const e = A.events[id], li = el("li"), b = el("button");
     const where = e.place_ids.map(p => A.places[p]?.name_fa).filter(Boolean).join("، ") || "بی‌مکان";
-    b.append(el("span", "num", fa(k + 1)), el("span", null, e.title_fa), el("span", "sub", [where, faDigits(e.date)].filter(Boolean).join("، ")));
+    const tt = el("span", null, e.title_fa);
+    if (isDraft(EPH.get(id))) tt.append(dtag());
+    b.append(el("span", "num", fa(k + 1)), tt, el("span", "sub", [where, faDigits(e.date)].filter(Boolean).join("، ")));
     b.dataset.id = id;
     if (id === selected) b.setAttribute("aria-current", "true");
     b.onclick = () => go("event", id);
@@ -441,11 +848,17 @@ function showTab(selected) {
   applyFilters();
 }
 function renderLegend() {
-  const rows = A.journeys.map(j => [`<span class="sw" style="--jc:${css(JCOLOR[j.id])}"></span>`, j.title_fa.split("(")[0].trim()]);
-  rows.push(['<span class="sw-dash"></span>', "خط‌چین: مسیر بی‌راه مشخص (خط مستقیم میان دو منزل)؛ کاروان اسیران همه خط‌چین است چون راهش در منابع مورد اختلاف است"]);
-  rows.push(['<span class="sw-road"></span>', "راه‌های کهن (الثریا). خط پیوسته‌ی سفر کوتاه‌ترین راه الثریا میان دو منزل است، نه راهی که منبع نام برده باشد"]);
-  rows.push(['<span class="sw-area"></span>', "محدوده‌ی جای مکان (در بزرگ‌نمایی): پر = محدوده‌ی شهر، خط‌چین = جای حدودی"]);
-  $("legend").innerHTML = rows.map(([sw, t]) => `<div>${sw}${t}</div>`).join("");   // static strings only
+  const row = (sw, text) => { const d = el("div"); d.append(sw, document.createTextNode(text)); return d; };
+  const swatch = (cls, color) => { const s = el("span", cls); if (color) s.style.setProperty("--jc", color); return s; };
+  const rows = A.journeys.map(j => row(swatch("sw", j.color), j.title));
+  for (const p of shownPhases()) rows.push(row(swatch("sw-dot", p.meta.color), `مکان بیرون از سفرها در «${p.meta.title_fa}»`));
+  const captives = A.journeys.some(j => j.id === "captives-journey-61");
+  rows.push(row(swatch("sw-dash"), "خط‌چین: مسیر بی‌راه مشخص (خط مستقیم میان دو منزل)" +
+    (captives ? "؛ کاروان اسیران همه خط‌چین است چون راهش در منابع مورد اختلاف است" : "")));
+  rows.push(row(swatch("sw-road"), "راه‌های کهن (الثریا). خط پیوسته‌ی سفر کوتاه‌ترین راه الثریا میان دو منزل است، نه راهی که منبع نام برده باشد"));
+  rows.push(row(swatch("sw-area"), "محدوده‌ی جای مکان (در بزرگ‌نمایی): پر = محدوده‌ی شهر، خط‌چین = جای حدودی"));
+  rows.push(row(swatch("sw-nocoord"), "نشانه‌ی توخالی با خط‌چین تا نقطه‌ی شهر (در بزرگ‌نمایی زیاد): مکانی که جای دقیقش در شهر ثبت نشده و فقط مختصات شهر را دارد؛ جای نشانه معنایی ندارد"));
+  $("legend").replaceChildren(...rows);
 }
 
 function placeBadges(p) {
@@ -454,8 +867,14 @@ function placeBadges(p) {
     : p.resolution === "area" ? `محدوده${p.radius_km ? `، شعاع ${fa(p.radius_km)} کیلومتر` : ""}`
     : p.resolution === "approximate" ? `جای حدودی${p.radius_km ? ` ± ${fa(p.radius_km)} کیلومتر` : ""}` : "بی‌مختصات";
   box.append(el("span", "badge", "دقت مکانی: " + res));
+  const sh = markers.get(p.id);
+  if (sh?.shared) { const hub = sh.group.find(g => g.id !== p.id && (g.resolution === "area" || g.resolution === "point"));
+    box.append(el("span", "badge approximate", hub ? `جای دقیق در ${hub.name_fa} ثبت نشده؛ مختصات همان شهر` : "جای دقیق ثبت نشده؛ مختصات با مکان‌های دیگر یکی است")); }
   if (p.certainty) box.append(el("span", "badge " + p.certainty, "قطعیت جا: " + (CERT[p.certainty] || p.certainty)));
   if (STATUS[p.present_status]) box.append(el("span", "badge", STATUS[p.present_status]));
+  const dr = (p.phases || []).filter(isDraft);
+  if (dr.length && dr.length === p.phases.length) box.append(draftBadge());
+  else if (dr.length) box.append(draftBadge(`${DRAFT}: رویدادهای ${dr.map(x => meta(x).title_fa.split(":")[0]).join("، ")} در این مکان`));
   return box;
 }
 function placeBox(id) {
@@ -476,13 +895,16 @@ function showEvent(id) {
   if (!e) return showNothing();
   // Keep the chosen event visible: move an active timeline to it (or to "all" for an undated event).
   if (TL.step < TL.n && !TL.timer) setStep(TL.idx.has(id) ? TL.idx.get(id) : TL.n);
-  const t = tabsList().findIndex(t => t.ids.includes(id));
-  if (t >= 0 && t !== current.tab) { current.tab = t; }
+  const t = tabsList().find(t => t.ids.includes(id));
+  if (t) current.tab = t.id;
   showTab(id);
   $("stations").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   d.replaceChildren();
   d.append(el("h3", null, e.title_fa));
-  d.append(el("div", "meta", [faDigits(e.date), e.date_ce && `${fa(parseInt(e.date_ce, 10))} م`, `${fa(e.narrations.length)} روایت`].filter(Boolean).join(" · ")));
+  const draft = isDraft(EPH.get(id));
+  if (draft) { const bx = el("div", "badges"); bx.append(draftBadge()); d.append(bx); }
+  d.append(el("div", "meta", [faDigits(e.date), e.date_ce && `${fa(parseInt(e.date_ce, 10))} م`, `${fa(e.narrations.length)} روایت`,
+                              IDX.phases.length > 1 && meta(EPH.get(id)).title_fa].filter(Boolean).join(" · ")));
   if (e.date_note) d.append(el("div", "meta", "تاریخ: " + e.date_note));
   for (const p of e.place_ids) d.append(placeBox(p));
   if (e.summary_fa) d.append(el("p", null, e.summary_fa));
@@ -493,6 +915,7 @@ function showEvent(id) {
     used.add(n.source_id);
     src.append(el("span", null, ` · ${n.locator.split("(")[0].trim()} · منبع ${PERSP[n.perspective] || n.perspective} · درجه‌ی ${fa(n.tier)}`));
     src.append(el("span", n.verified ? "vok" : "vno", n.verified ? " · ✓ نقل در متن منبع یافت شد" : " · هنوز راستی‌آزمایی نشده"));
+    if (draft) src.append(dtag());
     box.append(src);
     if (n.text_ar) { const q = el("span", "text", n.text_ar); q.lang = "ar"; box.append(q); }
     if (n.translation_fa) box.append(el("div", "fa", n.translation_fa));
@@ -507,7 +930,7 @@ function showEvent(id) {
     d.append(ul);
   }
   focusPlace(e.place_ids.find(p => PLACES.has(p)));
-  if (!wide()) d.scrollIntoView({ block: "start" });
+  if (!wide() && !quiet) d.scrollIntoView({ block: "start" });
 }
 function showPlace(id) {
   const f = PLACES.get(id), d = $("detail");
@@ -516,11 +939,14 @@ function showPlace(id) {
   d.replaceChildren();
   if (p.name_ar) d.append(el("div", "title-ar", p.name_ar));
   d.append(el("h3", null, p.name_fa), placeBadges(p));
+  if (IDX.phases.length > 1) d.append(el("div", "meta", "دوره‌ها: " + p.phases.map(x => meta(x).title_fa).join("، ")));
   if (p.description_fa) d.append(el("p", null, p.description_fa));
   if (p.coord_basis) { const det = el("details"); det.append(el("summary", null, "مبنای مختصات"), el("div", null, p.coord_basis)); d.append(det); }
   const others = (markers.get(id)?.group || []).filter(g => g.id !== id);
   if (others.length) {
-    d.append(el("h2", null, "مکان‌های هم‌جا روی نقشه"));
+    const mine = markers.get(id);
+    d.append(el("h2", null, mine?.anchor ? `مکان‌های درون ${p.name_fa} بی‌مختصات جداگانه (${fa(others.length)})` : "مکان‌های هم‌جا روی نقشه"));
+    d.append(el("p", "sub", "این مکان‌ها در داده همان یک مختصات را دارند، چون جای دقیق هر یک هنوز ثبت نشده است. روی نقشه در بزرگ‌نمایی زیاد با نشانه‌ی توخالی کنار نقطه چیده می‌شوند و خط‌چین هر یک به همان نقطه می‌رسد؛ جای خود نشانه معنایی ندارد."));
     const ul = el("ul", "events");
     for (const g of others) { const b = el("button", null, g.name_fa); b.onclick = () => go("place", g.id); const li = el("li"); li.append(b); ul.append(li); }
     d.append(ul);
@@ -528,25 +954,49 @@ function showPlace(id) {
   d.append(el("h2", null, `رویدادها در این مکان (${fa(p.event_ids.length)})`));
   const ul = el("ul", "events");
   for (const eid of p.event_ids) { const e = A.events[eid], b = el("button", null, `${e.title_fa}${e.date ? "، " + faDigits(e.date) : ""}`);
+    if (isDraft(EPH.get(eid))) b.append(dtag());
     b.onclick = () => go("event", eid); const li = el("li"); li.append(b); ul.append(li); }
   d.append(ul);
   focusPlace(id);
+  if (!wide() && !quiet) d.scrollIntoView({ block: "start" });
 }
-function showNothing() { $("detail").replaceChildren(el("p", null, "یک منزل از فهرست یا یک نقطه روی نقشه را انتخاب کنید.")); }
+function showNothing() { $("detail").replaceChildren(el("p", null, "یک منزل از فهرست، یک نقطه روی نقشه یا نام یک مکان در جست‌وجو را انتخاب کنید.")); }
 function focusPlace(id) {
-  document.querySelectorAll('.mk[aria-current]').forEach(m => m.removeAttribute("aria-current"));
-  if (!id) return;
-  markers.get(id)?.el.setAttribute("aria-current", "true");
-  map.flyTo({ center: PLACES.get(id).geometry.coordinates, zoom: Math.max(map.getZoom(), 6), speed: 0.8 });
+  currentPlace = id || null;
+  const zoom = zoomOnFocus ?? Math.max(map.getZoom(), 6);
+  zoomOnFocus = null;
+  queueLayout();
+  if (!id || quiet) return;
+  const cam = { center: PLACES.get(id).geometry.coordinates, zoom };
+  reduced ? map.jumpTo(cam) : map.flyTo({ ...cam, speed: 0.8 });
 }
 
-// Linkable state: #event=<id> or #place=<id>.
+// Linkable state: #event=<id> or #place=<id>. A link into a phase that is not shown turns that phase on.
 function go(kind, id) { location.hash = `${kind}=${encodeURIComponent(id)}`; }
-function route() {
-  const [kind, id] = location.hash.slice(1).split("=");
-  if (kind === "event") showEvent(decodeURIComponent(id));
-  else if (kind === "place") showPlace(decodeURIComponent(id));
+function route(afterToggle) {
+  const [kind, raw] = location.hash.slice(1).split("="), id = raw && decodeURIComponent(raw);
+  if (kind === "event" && !A.events[id] || kind === "place" && !PLACES.has(id)) {
+    // After the reader turned a phase off, its selection goes away; otherwise (a link, a search hit) turn it on.
+    if (afterToggle) { history.replaceState(null, "", location.pathname + location.search); showTab(); showNothing(); }
+    else reveal(kind, id);
+    return;
+  }
+  if (kind === "event") showEvent(id);
+  else if (kind === "place") showPlace(id);
   else { showTab(); showNothing(); }
+}
+async function reveal(kind, id) {
+  // Phases not shown that hold the place (from the index) or the event (fetching those phases to look).
+  let want = [];
+  try {
+    if (kind === "place") want = IDX.phases.filter(p => !active.has(p.id) && p.places.some(r => r[0] === id)).map(p => p.id);
+    else for (const p of IDX.phases.filter(p => !active.has(p.id))) if (id in (await loadPhase(p.id)).atlas.events) { want = [p.id]; break; }
+  } catch (err) { console.warn(err); }
+  if (!want.length) { showTab(); showNothing(); return; }
+  await Promise.all(want.map(loadPhase));
+  want.forEach(p => active.add(p));
+  rebuild();
+  (kind === "event" ? showEvent : showPlace)(id);      // not quiet: this was the reader's choice
 }
 addEventListener("hashchange", () => A && route());
 
@@ -555,6 +1005,7 @@ toggle.onclick = () => {
   const c = panel.classList.toggle("collapsed");
   toggle.textContent = c ? "باز کردن" : "جمع کردن";
   toggle.setAttribute("aria-expanded", String(!c));
+  pad();
 };
 </script>
 </body>

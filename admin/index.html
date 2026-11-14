@@ -133,7 +133,6 @@ addEventListener("error", e => { if (e.message) showFatal(e.message.replace(/^Un
 addEventListener("unhandledrejection", e => showFatal(e.reason?.message || String(e.reason)));
 const APPROVALS = "data/pilot/review/approvals.json";
 // Per-narration evidence + agent proposal, built by scripts/build_panel_checks.py (optional file).
-const CHECKS = "data/pilot/review/narration-checks.json";
 let checks = {};
 const PROP_FA = { approve: "تأیید", approve_with_caveat: "تأیید، با این قید", hold: "نگه‌داشتن تا بررسی یا پاسخ شما" };
 const RES_FA = { point: "نقطه (جای مشخص)", area: "ناحیه (محدوده‌ی کلی)", approximate: "احتمالی (حدود تخمینی)" };
@@ -167,9 +166,18 @@ async function readJson(path) {
 }
 
 // Prefer the merged file; before task 6 lands, combine the raw segment files.
+// Later phases (data/phase2/…) are appended after the pilot when their merged.json exists.
+const PHASES = ["data/pilot", "data/phase2"];
 async function loadData() {
-  const merged = await readJson("data/pilot/merged.json");
-  if (merged) return { ...merged.json, _from: "merged.json" };
+  const parts = [];
+  for (const dir of PHASES) { const m = await readJson(dir + "/merged.json"); if (m) parts.push([dir, m.json]); }
+  if (parts.length) {
+    const out = { places: [], events: [], sources: [], _from: parts.map(([d]) => d.split("/")[1]).join(" + ") };
+    const seen = { places: new Set(), events: new Set(), sources: new Set() };
+    for (const [, j] of parts) for (const k of ["places", "events", "sources"])
+      for (const x of j[k] || []) if (!seen[k].has(x.id)) { seen[k].add(x.id); out[k].push(x); }
+    return out;
+  }
   const dir = (await gh(`contents/data/pilot/raw?${ref()}`) || []).filter(f => f.name.endsWith(".json"));
   const out = { places: [], events: [], sources: [], _from: `raw/ (${fa(dir.length)} فایل)` };
   const seen = { places: new Set(), sources: new Set(), events: new Set() };
@@ -485,7 +493,7 @@ async function start() {
     data = await loadData();
     questions = await loadQuestions();
     approvals = (await readJson(APPROVALS))?.json || {};
-    checks = (await readJson(CHECKS))?.json || {};
+    checks = {}; for (const dir of PHASES) Object.assign(checks, (await readJson(dir + "/review/narration-checks.json"))?.json || {});
     buildItems(); loadedOk = true;
     const saved = store.get("gh_pos"), si = items.findIndex(it => it.key && it.key === saved);
     pos = si >= 0 && visible(items[si]) ? si : Math.max(0, items.findIndex(visible));
