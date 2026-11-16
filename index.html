@@ -327,14 +327,20 @@ function approvalOf(nid) {
   if (a.approved === true) return { state: "ok", note, at };
   return note ? { state: "note", note, at } : { state: "pending" };
 }
+// The private repo cannot be read by a visitor's browser, so the deploy step also copies a snapshot of the
+// same file to data/approvals.json next to the site; that snapshot is the fallback (may lag the panel).
+const APPROVALS_SNAPSHOT_URL = "data/approvals.json";
 async function loadApprovals() {
-  try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(APPROVALS_URL, { signal: ctl.signal, cache: "no-cache" }).finally(() => clearTimeout(t));
-    if (!r.ok) return;
-    const j = await r.json();
-    if (j && typeof j === "object" && !Array.isArray(j)) { APPROVALS = j; refreshApprovals(); }
-  } catch (e) { console.info("approvals.json not reachable; all narrations shown as awaiting lead approval"); }
+  for (const url of [APPROVALS_URL, APPROVALS_SNAPSHOT_URL]) {
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(url, { signal: ctl.signal, cache: "no-cache" }).finally(() => clearTimeout(t));
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j && typeof j === "object" && !Array.isArray(j)) { APPROVALS = j; refreshApprovals(); return; }
+    } catch (e) { /* try the next source */ }
+  }
+  console.info("approvals.json not reachable; all narrations shown as awaiting lead approval");
 }
 // The badge (and the lead's note, if any) for one narration; rebuilt in place when approvals.json arrives.
 function approvalNodes(nid) {
