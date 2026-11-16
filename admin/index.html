@@ -46,6 +46,17 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; ma
 #queue button.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); }
 #queue .grp { padding: 8px 12px 2px; font-size: 12px; color: var(--gold); font-weight: 700; border-bottom: 1px solid var(--line); }
 #queue .ind { padding-inline-start: 26px; }
+#queue .tier { padding: 10px 12px 6px; font-size: 13px; font-weight: 700; background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
+#queue .tier small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.prop { display: inline-block; font-size: 11px; border-radius: 8px; padding: 0 6px; margin-inline-start: auto; flex-shrink: 0; }
+.prop.caveat { color: var(--fix); border: 1px solid var(--fix); } .prop.hold { color: #fff; background: var(--fix); }
+.actions .group { border-color: var(--ok); color: var(--ok); }
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); max-width: min(520px, calc(100vw - 32px)); padding: 18px 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h3 { margin: 0 0 8px; font-size: 17px; }
+dialog ul { max-height: 30vh; overflow-y: auto; font-size: 13px; color: var(--muted); padding-inline-start: 18px; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+dialog .yes { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
 .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .kind { display: inline-block; font-size: 12px; border-radius: 10px; padding: 0 10px; background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); margin-bottom: 6px; }
@@ -103,7 +114,7 @@ h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.5; }
   <p class="muted">یک fine-grained token بسازید (GitHub ← Settings ← Developer settings ← Fine-grained tokens) فقط برای مخزن <code>islamic-places-atlas</code> با دسترسی <b>Contents: Read and write</b>. توکن فقط در مرورگر خودتان ذخیره می‌شود.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <input type="password" id="token" style="flex:1;min-width:220px" placeholder="github_pat_…" autocomplete="off">
-    <input type="text" id="branch" value="claude/pipeline" size="15" aria-label="شاخه">
+    <input type="text" id="branch" value="main" size="15" aria-label="شاخه">
     <button id="go" style="background:var(--gold);color:#fff;border-color:var(--gold)">ورود</button>
   </div>
   <p class="muted" id="err"></p>
@@ -111,6 +122,13 @@ h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.5; }
 
 <p id="boot" class="muted" style="text-align:center;margin-top:40px">در حال بارگذاری پنل…</p>
 <noscript><p style="text-align:center">این پنل به جاوااسکریپت نیاز دارد.</p></noscript>
+
+<dialog id="confirm" aria-labelledby="cfTitle">
+  <h3 id="cfTitle"></h3>
+  <p id="cfBody"></p>
+  <ul id="cfList"></ul>
+  <div class="row"><button id="cfNo">انصراف</button><button id="cfYes" class="yes"></button></div>
+</dialog>
 
 <main id="app" hidden>
   <div><div id="view"></div></div>
@@ -144,7 +162,8 @@ const $ = id => document.getElementById(id);
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
-let token = store.get("gh_token"), branch = store.get("gh_branch") || "claude/pipeline";
+// `main`: the public site (v1.0) reads approvals.json from main, so decisions saved elsewhere would not show there.
+let token = store.get("gh_token"), branch = store.get("gh_branch") || "main";
 let data, questions = [], approvals = {}, items = [], pos = 0, fKind = "all", fState = "wait", map = null;
 let dirty = new Set(), saveTimer = null, saving = false;
 
@@ -203,19 +222,37 @@ async function loadQuestions() {
   }).filter(Boolean);
 }
 
-// Queue: each place, then the events whose first place it is, each followed by its narrations.
+// Queue order (docs/lead/questions.md question 18; v1.0): the lead's time goes first to the few decisive items.
+//   tier 1: open questions, then places whose resolution is area / approximate (or not yet set);
+//   tier 2: narrations the agent proposed to hold or to approve with a caveat, and narrations with no check report;
+//   tier 3: events, point places and the clean narrations (agent proposal «approve»: text found in OpenITI and the
+//           page agrees with the print), which can be approved in groups (one key per narration, see groupApprove).
+// Inside a tier the data order is kept: place, then the events whose first place it is, each with its narrations.
 // Keys: place-location:<id>, event:<id>, narration:<id>. A narration without an id cannot be approved yet:
 // a fallback key would be orphaned once the agent adds ids, and agents may not edit approvals.json.
+const TIER_FA = { 1: ["۱. پرسش‌ها و مکان‌های محدوده‌ای یا تقریبی", "کم‌شمار و تعیین‌کننده برای نقشه"],
+                  2: ["۲. روایت‌های «تأیید با قید» یا «نگه‌داشتن»", "پیشنهاد ایجنت قید یا پرسش دارد؛ یا گزارش راستی‌آزمایی ندارد"],
+                  3: ["۳. رویدادها و روایت‌های پاک", "متن در OpenITI یافت شد و صفحه با چاپ می‌خواند؛ تأیید گروهی ممکن است"] };
+const propOf = n => (n?.id && checks[n.id]?.proposal) || null;
+const isClean = it => it.kind === "narration" && propOf(it.n) === "approve";
+function tierOf(it) {
+  if (it.kind === "question") return 1;
+  if (it.kind === "place") return (it.place.resolution || "") === "point" ? 3 : 1;
+  if (it.kind === "event") return 3;
+  return isClean(it) ? 3 : 2;
+}
 function buildItems() {
-  items = questions.map(q => ({ kind: "question", key: "question:" + q.n, q }));
+  const all = questions.map(q => ({ kind: "question", key: "question:" + q.n, q }));
   const placeOf = ev => (ev.place_ids || [])[0];
   for (const p of data.places) {
-    items.push({ kind: "place", key: "place-location:" + p.id, place: p });
+    all.push({ kind: "place", key: "place-location:" + p.id, place: p });
     for (const ev of data.events.filter(e => placeOf(e) === p.id)) {
-      items.push({ kind: "event", key: "event:" + ev.id, place: p, ev });
-      (ev.narrations || []).forEach((n, i) => items.push({ kind: "narration", key: n.id ? "narration:" + n.id : null, place: p, ev, n, i }));
+      all.push({ kind: "event", key: "event:" + ev.id, place: p, ev });
+      (ev.narrations || []).forEach((n, i) => all.push({ kind: "narration", key: n.id ? "narration:" + n.id : null, place: p, ev, n, i }));
     }
   }
+  all.forEach((it, k) => { it.tier = tierOf(it); it.ord = k; });
+  items = all.sort((a, b) => a.tier - b.tier || a.ord - b.ord);
 }
 const stateOf = it => { const a = it.key && approvals[it.key]; return a?.approved === true ? "ok" : a?.note ? "fix" : it.q?.done ? "ok" : "wait"; };
 const visible = it => (fKind === "all" || it.kind === fKind) && (fState === "all" || stateOf(it) === fState);
@@ -231,19 +268,30 @@ function renderProgress() {
   $("bOk").style.width = pct(c.ok); $("bFix").style.width = pct(c.fix);
   $("nOk").textContent = fa(c.ok); $("nFix").textContent = fa(c.fix); $("nWait").textContent = fa(c.wait);
   const noId = items.length - keyed.length;
-  $("meta").textContent = `· منبع: ${data._from}` + (noId ? ` · ${fa(noId)} روایت هنوز شناسه ندارد` : "");
+  $("meta").textContent = `· منبع: ${data._from} · شاخه: ${branch}` + (branch !== "main" ? " (سایت عمومی تأییدها را از main می‌خواند)" : "") + (noId ? ` · ${fa(noId)} روایت هنوز شناسه ندارد` : "");
 }
 
 function renderQueue() {
   const q = $("queue"); q.innerHTML = "";
-  let lastGrp = null, n = 0;
+  let lastGrp = null, lastTier = null, n = 0;
+  const vis = items.filter(visible), perTier = t => vis.filter(x => x.tier === t).length;
   items.forEach((it, idx) => {
     if (!visible(it)) return;
     n++;
-    const grp = it.kind === "question" ? "پرسش‌های رهبر" : it.place.name_fa || it.place.id;
+    if (it.tier !== lastTier) {
+      lastTier = it.tier; lastGrp = null;
+      const h = el(`<div class="tier" role="heading" aria-level="2"></div>`, `${TIER_FA[it.tier][0]} (${fa(perTier(it.tier))})`);
+      h.dataset.tier = it.tier; h.append(el("<small></small>", TIER_FA[it.tier][1])); q.append(h);
+    }
+    const grp = it.kind === "question" ? "پرسش‌های رهبر" : it.tier === 1 ? "موقعیت مکان‌ها"
+      : (it.place.name_fa || it.place.id) + (it.ev ? " › " + (it.ev.title_fa || it.ev.id) : "");
     if (grp !== lastGrp) { lastGrp = grp; q.append(el(`<div class="grp"></div>`, grp)); }
     const b = el(`<button class="${it.kind === "narration" ? "ind" : ""}${idx === pos ? " cur" : ""}"><span class="dot ${stateOf(it)}"></span><span></span></button>`);
-    b.lastChild.textContent = it.kind === "question" ? titleOf(it) : (it.kind === "place" ? "موقعیت" : it.kind === "event" ? "◆ " + titleOf(it) : "روایت: " + srcName(it.n).split(/[،(]/)[0].trim());
+    b.dataset.key = it.key || ""; b.dataset.tier = it.tier;
+    b.lastChild.textContent = it.kind === "question" ? titleOf(it) : (it.kind === "place" ? (it.tier === 1 ? (it.place.name_fa || it.place.id) + " · " + (RES_FA[it.place.resolution] || "رزولوشن تعیین نشده").split(" ")[0] : "موقعیت") : it.kind === "event" ? "◆ " + titleOf(it) : "روایت: " + srcName(it.n).split(/[،(]/)[0].trim());
+    const pr = it.kind === "narration" && propOf(it.n);
+    if (pr === "approve_with_caveat") b.append(el(`<span class="prop caveat"></span>`, "قید"));
+    else if (pr === "hold") b.append(el(`<span class="prop hold"></span>`, "نگه‌دار"));
     b.title = titleOf(it);
     b.onclick = () => { go(idx); $("queue").classList.remove("open"); };
     q.append(b);
@@ -326,8 +374,18 @@ function renderItem() {
     const ok = el(`<button class="approve">✓ تأیید<kbd>A</kbd></button>`); ok.onclick = () => decide(true);
     const fx = el(`<button class="fixbtn">✎ نیاز به اصلاح<kbd>R</kbd></button>`); fx.onclick = openFix;
     bar.append(ok, fx);
+    if (it.kind === "event" || it.kind === "narration") {
+      const evClean = cleanWaiting(x => x.ev === it.ev);
+      if (evClean.length) { const g = el(`<button class="group" data-group="event"></button>`, `✓✓ تأیید ${fa(evClean.length)} روایت پاکِ این رویداد`);
+        g.onclick = () => groupApprove(evClean, `روایت‌های پاکِ رویداد «${it.ev.title_fa || it.ev.id}»`); bar.append(g); }
+    }
+    if (it.kind === "narration" && isClean(it)) {
+      const srcClean = cleanWaiting(x => x.n.source_id === it.n.source_id);
+      if (srcClean.length > 1) { const g = el(`<button class="group" data-group="source"></button>`, `✓✓ تأیید ${fa(srcClean.length)} روایت پاکِ این منبع`);
+        g.onclick = () => groupApprove(srcClean, `روایت‌های پاکِ منبع «${srcName(it.n)}»`); bar.append(g); }
+    }
     if (it.kind === "event" && (it.ev.narrations || []).some(n => n.id)) {
-      const all = el(`<button>تأیید رویداد و همه‌ی روایت‌هایش</button>`); all.onclick = approveEventAll; bar.append(all);
+      const all = el(`<button data-group="event-all">تأیید رویداد و همه‌ی روایت‌هایش</button>`); all.onclick = approveEventAll; bar.append(all);
     }
     bar.append(el(`<span class="sp"></span>`));
   }
@@ -378,10 +436,43 @@ function decide(approved, note = "") {
   setApproval(it.key, approved, note);
   afterDecision();
 }
-function approveEventAll() {
-  const it = items[pos];
+// Group approval (question 18, proposal 2): a confirmation with the count, then ONE SEPARATE KEY PER NARRATION
+// (narration:<id>, same shape as a single approval) through the usual save path; never a group key. Only items
+// still waiting are included, so a lead's earlier note or approval is never overwritten.
+const cleanWaiting = pred => items.filter(x => isClean(x) && x.key && stateOf(x) === "wait" && pred(x));
+let confirmOpen = false;
+function confirmDialog(title, body, list, yes) {
+  const d = $("confirm");
+  $("cfTitle").textContent = title; $("cfBody").textContent = body; $("cfYes").textContent = yes;
+  $("cfList").replaceChildren(...list.slice(0, 60).map(t => el("<li></li>", t)), ...(list.length > 60 ? [el("<li></li>", `… و ${fa(list.length - 60)} مورد دیگر`)] : []));
+  confirmOpen = true;
+  return new Promise(res => {
+    const done = v => { confirmOpen = false; d.close(); res(v); };
+    $("cfYes").onclick = () => done(true); $("cfNo").onclick = () => done(false);
+    d.oncancel = e => { e.preventDefault(); done(false); };
+    d.showModal(); $("cfNo").focus();
+  });
+}
+async function groupApprove(group, what) {
+  if (!group.length) return;
+  const ok = await confirmDialog(`تأیید گروهی: ${fa(group.length)} روایت`,
+    `${what}. برای هر روایت یک کلید جدا (narration:<شناسه>) در approvals.json نوشته می‌شود؛ هر کدام بعداً جداگانه قابل اصلاح است.`,
+    group.map(x => `${srcName(x.n).split(/[،(]/)[0].trim()} · ${x.n.locator?.split("(")[0].trim() || ""} · ${x.ev.title_fa || x.ev.id}`),
+    `✓ تأیید ${fa(group.length)} روایت`);
+  if (!ok) return;
+  for (const x of group) setApproval(x.key, true);
+  afterDecision();
+}
+async function approveEventAll() {
+  const it = items[pos], ns = (it.ev.narrations || []).filter(n => n.id);
+  const flagged = ns.filter(n => propOf(n) !== "approve").length;
+  const ok = await confirmDialog(`تأیید رویداد و ${fa(ns.length)} روایت`,
+    `یک کلید برای رویداد و ${fa(ns.length)} کلید جدا برای روایت‌ها نوشته می‌شود.` + (flagged ? ` ${fa(flagged)} روایت از این‌ها پیشنهاد «تأیید با قید» یا «نگه‌داشتن» دارند یا گزارش راستی‌آزمایی ندارند.` : ""),
+    ns.map(n => `${srcName(n).split(/[،(]/)[0].trim()} · ${n.locator?.split("(")[0].trim() || ""}` + (propOf(n) && propOf(n) !== "approve" ? ` · ${PROP_FA[propOf(n)]}` : "")),
+    "✓ تأیید همه");
+  if (!ok) return;
   setApproval(it.key, true);
-  for (const n of it.ev.narrations || []) if (n.id) setApproval("narration:" + n.id, true);
+  for (const n of ns) setApproval("narration:" + n.id, true);
   afterDecision();
 }
 function afterDecision() {
@@ -481,7 +572,7 @@ async function checkAccess() {
   if (r.status === 404 || r.status === 403) throw new Error(`این توکن به مخزن ${REPO} دسترسی ندارد (${r.status}). در تنظیمات توکن، همین مخزن را با دسترسی Contents: Read and write برگزینید.`);
   if (!r.ok) throw new Error(`GitHub پاسخ ${r.status} داد.`);
   r = await fetch(`https://api.github.com/repos/${REPO}/branches/${encodeURIComponent(branch)}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
-  if (r.status === 404) throw new Error(`شاخه‌ی «${branch}» در مخزن پیدا نشد.` + (branch !== "claude/pipeline" ? " نام شاخه معمولاً claude/pipeline است." : ""));
+  if (r.status === 404) throw new Error(`شاخه‌ی «${branch}» در مخزن پیدا نشد.` + (branch !== "main" ? " سایت عمومی تأییدها را از شاخه‌ی main می‌خواند." : ""));
   if (!r.ok) throw new Error(`GitHub برای شاخه پاسخ ${r.status} داد.`);
 }
 
@@ -506,7 +597,7 @@ async function start() {
 }
 
 addEventListener("keydown", e => {
-  if (!data || $("app").hidden) return;
+  if (!data || $("app").hidden || confirmOpen) return;
   const typing = /TEXTAREA|INPUT/.test(document.activeElement?.tagName);
   if (typing) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("fixbox")?.querySelector("button").click(); if (e.key === "Escape") document.activeElement.blur(); return; }
   const k = e.key.toLowerCase();
@@ -515,7 +606,7 @@ addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft") step(1);
   else if (e.key === "ArrowRight") step(-1);
 });
-$("go").onclick = () => { token = $("token").value.trim(); branch = $("branch").value.trim() || "claude/pipeline";
+$("go").onclick = () => { token = $("token").value.trim(); branch = $("branch").value.trim() || "main";
   store.set("gh_token", token); store.set("gh_branch", branch); start(); };
 $("logout").onclick = () => { store.set("gh_token", null); location.reload(); };
 $("listToggle").onclick = () => $("queue").classList.toggle("open");

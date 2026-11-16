@@ -74,6 +74,15 @@ details summary { cursor: pointer; color: var(--lapis); }
 .vok { color: var(--ok) !important; } .vno { color: var(--warn) !important; }
 .nar .text { display: block; font-family: var(--font-ar); font-size: 18px; line-height: 1.9; margin: 4px 0; }
 .nar .fa { font-size: 13px; opacity: .92; }
+/* v1.0: lead-approval state next to every narration, read from approvals.json on `main` (see loadApprovals). */
+.nar .src .appr { display: inline-block; font-size: 11px; border-radius: 10px; padding: 0 8px; margin-inline-start: 6px; white-space: nowrap;
+  border: 1px solid var(--border); color: var(--muted); }
+.nar .src .appr.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.nar .src .appr.note { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+.lnote { font-size: 12px; color: var(--ink); border-inline-start: 2px solid var(--gold); padding-inline-start: 8px; margin: 4px 0; }
+.lnote b { color: var(--gold); font-weight: 500; }
+.method p { font-size: 12px; }
+.method ul { margin: 0; padding: 0 16px 0 0; font-size: 12px; color: var(--muted); }
 ul.sources { margin: 0; padding: 0 16px 0 0; font-size: 12px; color: var(--muted); }
 ul.sources li { margin-bottom: 4px; }
 ul.events { list-style: none; margin: 4px 0; padding: 0; }
@@ -176,6 +185,7 @@ ul.hits .ph { font-size: 11px; color: var(--muted); margin-right: 6px; }
 ul.hits .ph i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pc); margin-left: 3px; }
 ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
 .sw-nocoord { height: 10px; width: 10px !important; border-radius: 50%; border: 2px dashed var(--muted); }
+.sw-appr { height: 10px; border: 1px solid var(--muted); border-radius: 6px; }
 .sw-dot { height: 10px; width: 10px !important; border-radius: 50%; background: var(--jc); }
 .toggle { display: none; }
 @media (max-width: 720px) {
@@ -235,6 +245,14 @@ ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
     <div class="legend" id="legend"></div>
   </section>
 
+  <section class="method" id="method">
+    <h2>روش و کمبودهای شناخته‌شده</h2>
+    <p>داده‌ها پس از راستی‌آزمایی ماشینی منتشر شده‌اند (نقل عربی هر روایت در فایل OpenITI منبعش جست‌وجو شده است) و <b>در انتظار تأیید رهبر پروژه</b>‌اند. وضعیت تأیید هر روایت کنار خود آن آمده است: «در انتظار تأیید رهبر»، «تأییدشده» یا «یادداشت رهبر».</p>
+    <ul>
+      <li>مختصات دقیق حدود ۲۵ بنای درون‌شهری (مساجد، خانه‌ها و قبرهای درون کوفه، مدینه، مکه و…) هنوز ثبت نشده، چون دسترسی به ویکی‌داده (wikidata.org) از محیط کار بسته است. تا آن زمان این مکان‌ها جای حدودی یا مختصات شهرشان را دارند و روی نقشه همین را نشان می‌دهند.</li>
+    </ul>
+  </section>
+
   <footer>
     مکان‌ها، رویدادها و روایت‌ها: داده‌ی ادغام‌شده‌ی هر دوره از متن‌های OpenITI (طبری، ارشاد، اللهوف، یاقوت و…)، با نقل عربی و ترجمه‌ی فارسی خودمان.
     اماکن و راه‌های کهن: <a href="https://althurayya.github.io/" target="_blank" rel="noopener">al-Thurayya Gazetteer</a> (Romanov &amp; Seydi، بر پایه‌ی اطلس Cornu)، CC BY 4.0.
@@ -280,16 +298,63 @@ const PERSP = { shia: "شیعی", sunni: "اهل‌سنت", other: "دیگر" };
 // coordinate fan out from EXPAND_Z; markers whose dots would overlap merge below that (CLUSTER_PX apart on screen).
 const BASE_Z = 8, EXPAND_Z = 12, CLUSTER_PX = 18, LABEL_Z = 5.2;
 // Tile hosts: no API key, attribution shown in the basemap box while tiles are visible. If a host is blocked the
-// land outline stays underneath and the box says so.
+// land outline stays underneath and the box says so. Each basemap is one or more raster layers drawn in order
+// (`max`: the host's deepest zoom; MapLibre over-zooms beyond it up to the map's maxZoom).
+// CARTO's dark_all was dropped on 2026-11-14: since Sep 2026 CARTO stamps "API KEY REQUIRED" on keyless tiles.
+const ESRI = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
 const BASEMAPS = {
-  streets: { name: "خیابان", tiles: ["a", "b", "c", "d"].map(h => `https://${h}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png`),
-    attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' },
-  satellite: { name: "ماهواره", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+  streets: { name: "خیابان", layers: [{ tiles: [ESRI("Canvas/World_Dark_Gray_Base")], max: 16 },
+                                      { tiles: [ESRI("Canvas/World_Dark_Gray_Reference")], max: 16 }],
+    attr: 'نقشه: <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>، HERE، Garmin، © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> و جامعه‌ی کاربران GIS' },
+  satellite: { name: "ماهواره", layers: [{ tiles: [ESRI("World_Imagery")], max: 18 }],
     attr: 'تصویر: <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>، Maxar، Earthstar Geographics و جامعه‌ی کاربران GIS' },
 };
 // P2-14d: a phase flagged `draft` in phases.json (built by scripts/build_geojson.py) is labelled on every item.
 const DRAFT = "پیش‌نویس، راستی‌آزمایی‌نشده";
 const DRAFT_WHY = "داده‌ی این دوره ادغام ماشینی برش‌های پژوهش است: هنوز بازبینی مستقل نشده و رهبر پروژه آن را تأیید نکرده است. نشان ✓ کنار روایت فقط یعنی نقل در فایل OpenITI منبع پیدا شد.";
+
+// v1.0 (lead decision 2026-11-16: publication is decoupled from approval). The lead approves in site/admin/, which
+// writes data/pilot/review/approvals.json ({"narration:<id>": {approved, note, by, at}}, docs/schema.md). The site
+// reads that file from `main` at run time. Any failure (offline, blocked host, private repo, bad JSON) leaves every
+// narration «در انتظار تأیید رهبر» with no error shown: absence of a key is the honest default.
+const APPROVALS_URL = "https://raw.githubusercontent.com/alakhba110/islamic-places-atlas/main/data/pilot/review/approvals.json";
+let APPROVALS = {};
+const PENDING_WHY = "رهبر پروژه این روایت را هنوز در پنل تأیید نکرده است. نقل و ترجمه پس از راستی‌آزمایی ماشینی منتشر شده‌اند.";
+function approvalOf(nid) {
+  const a = nid && Object.prototype.hasOwnProperty.call(APPROVALS, "narration:" + nid) ? APPROVALS["narration:" + nid] : null;
+  if (!a || typeof a !== "object") return { state: "pending" };
+  const note = typeof a.note === "string" ? a.note.trim() : "", at = typeof a.at === "string" ? a.at : "";
+  if (a.approved === true) return { state: "ok", note, at };
+  return note ? { state: "note", note, at } : { state: "pending" };
+}
+async function loadApprovals() {
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(APPROVALS_URL, { signal: ctl.signal, cache: "no-cache" }).finally(() => clearTimeout(t));
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && typeof j === "object" && !Array.isArray(j)) { APPROVALS = j; refreshApprovals(); }
+  } catch (e) { console.info("approvals.json not reachable; all narrations shown as awaiting lead approval"); }
+}
+// The badge (and the lead's note, if any) for one narration; rebuilt in place when approvals.json arrives.
+function approvalNodes(nid) {
+  const a = approvalOf(nid);
+  const b = el("span", "appr " + a.state, a.state === "ok" ? "تأییدشده" : a.state === "note" ? "یادداشت رهبر" : "در انتظار تأیید رهبر");
+  b.title = a.state === "ok" ? `رهبر پروژه این روایت را در پنل تأیید کرده است${a.at ? ` (${faDigits(a.at)})` : ""}.`
+    : a.state === "note" ? "رهبر پروژه برای این روایت اصلاحی خواسته است؛ تا اعمال آن، روایت تأییدشده نیست." : PENDING_WHY;
+  const out = [b];
+  if (a.note) { const n = el("div", "lnote"); n.append(el("b", null, "یادداشت رهبر: "), document.createTextNode(a.note)); out.push(n); }
+  return out;
+}
+function refreshApprovals() {
+  for (const box of document.querySelectorAll(".nar[data-nid]")) {
+    box.querySelectorAll(".appr, .lnote").forEach(x => x.remove());
+    const [b, note] = approvalNodes(box.dataset.nid);
+    box.querySelector(".src").append(b);
+    if (note) box.querySelector(".src").after(note);
+  }
+  if (A) countLine();
+}
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const fa = n => Number(n).toLocaleString("fa-IR", { useGrouping: false });
@@ -352,6 +417,7 @@ getJSON("data/phases.json").then(async idx => {
   first.forEach(id => active.add(id));
   rebuild(true);
 }).catch(err => { $("detail").replaceChildren(el("p", null, "بارگذاری داده ناموفق بود: " + err.message)); });
+loadApprovals();
 
 function loadPhase(id) {
   if (PH.has(id)) return Promise.resolve(PH.get(id));
@@ -403,8 +469,7 @@ function rebuild(fromLink) {
 
   for (const b of $("phases").children) b.setAttribute("aria-pressed", String(active.has(b.dataset.id)));
   $("sub").textContent = list.length ? "پیش‌نمایش · دوره‌های روشن: " + list.map(p => p.meta.title_fa).join("، ") : "پیش‌نمایش · هیچ دوره‌ای روشن نیست";
-  const narr = Object.values(A.events).flatMap(e => e.narrations);
-  $("draft").textContent = `پیش‌نویس · ${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده؛ تأیید رهبر هنوز نه`;
+  countLine();
   const drafts = list.filter(p => p.meta.draft), bar = $("draftbar");
   bar.classList.toggle("on", drafts.length > 0);
   bar.replaceChildren(...(drafts.length ? [el("b", null, DRAFT), el("span", "why",
@@ -414,6 +479,12 @@ function rebuild(fromLink) {
   $("stations").replaceChildren();
   renderChips(); refreshTimeline(); syncMap(); renderTabs(); renderLegend();
   quiet = !fromLink; try { route(!fromLink); } finally { quiet = false; }
+}
+
+function countLine() {
+  const narr = Object.values(A.events).flatMap(e => e.narrations);
+  const ok = narr.filter(n => approvalOf(n.id).state === "ok").length;
+  $("draft").textContent = `${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده · تأیید رهبر: ${ok ? `${fa(ok)} از ${fa(narr.length)}` : "هنوز هیچ"}`;
 }
 
 function renderPhases() {
@@ -513,13 +584,15 @@ map.on("load", async () => {
 let basemap = "streets";
 try { if (localStorage.getItem("atlas.basemap") in BASEMAPS) basemap = localStorage.getItem("atlas.basemap"); } catch (e) {}
 function addBasemaps() {
-  for (const [id, b] of Object.entries(BASEMAPS)) {
-    map.addSource("base-" + id, { type: "raster", tiles: b.tiles, tileSize: 256, maxzoom: 18 });
-    map.addLayer({ id: "base-" + id, type: "raster", source: "base-" + id, minzoom: BASE_Z,
+  const layerIds = id => BASEMAPS[id].layers.map((_, i) => "base-" + id + "-" + i);
+  for (const [id, b] of Object.entries(BASEMAPS)) b.layers.forEach((l, i) => {
+    const lid = layerIds(id)[i];
+    map.addSource(lid, { type: "raster", tiles: l.tiles, tileSize: 256, maxzoom: l.max });
+    map.addLayer({ id: lid, type: "raster", source: lid, minzoom: BASE_Z,
       layout: { visibility: id === basemap ? "visible" : "none" },
       paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], BASE_Z, 0, BASE_Z + 1.5, id === "satellite" ? 0.9 : 1],
                "raster-fade-duration": reduced ? 0 : 300 } });
-  }
+  });
   const box = el("div", "maplibregl-ctrl basemap"), seg = el("div", "seg"), attr = el("div", "attr"), note = el("div", "note");
   box.setAttribute("role", "group"); box.setAttribute("aria-label", "نقشه‌ی زمینه در بزرگ‌نمایی زیاد");
   const failed = new Set();
@@ -535,7 +608,7 @@ function addBasemaps() {
     btn.onclick = () => {
       basemap = id;
       try { localStorage.setItem("atlas.basemap", id); } catch (e) {}
-      for (const k of Object.keys(BASEMAPS)) map.setLayoutProperty("base-" + k, "visibility", k === id ? "visible" : "none");
+      for (const k of Object.keys(BASEMAPS)) for (const lid of layerIds(k)) map.setLayoutProperty(lid, "visibility", k === id ? "visible" : "none");
       sync();
     };
     seg.append(btn);
@@ -543,7 +616,7 @@ function addBasemaps() {
   box.append(seg, note, attr);
   map.addControl({ onAdd: () => box, onRemove: () => box.remove() }, "top-left");
   map.on("error", e => {           // a blocked or failing tile host: keep the globe, say so in the box
-    const id = (e.sourceId || "").replace(/^base-/, "");
+    const id = (e.sourceId || "").replace(/^base-/, "").replace(/-\d+$/, "");
     if (id in BASEMAPS) { if (!failed.has(id)) { failed.add(id); sync(); } }
     else console.warn(e.error || e);
   });
@@ -857,6 +930,7 @@ function renderLegend() {
     (captives ? "؛ کاروان اسیران همه خط‌چین است چون راهش در منابع مورد اختلاف است" : "")));
   rows.push(row(swatch("sw-road"), "راه‌های کهن (الثریا). خط پیوسته‌ی سفر کوتاه‌ترین راه الثریا میان دو منزل است، نه راهی که منبع نام برده باشد"));
   rows.push(row(swatch("sw-area"), "محدوده‌ی جای مکان (در بزرگ‌نمایی): پر = محدوده‌ی شهر، خط‌چین = جای حدودی"));
+  rows.push(row(swatch("sw-appr"), "کنار هر روایت: وضعیت تأیید رهبر پروژه («در انتظار تأیید رهبر»، «تأییدشده» یا «یادداشت رهبر»)"));
   rows.push(row(swatch("sw-nocoord"), "نشانه‌ی توخالی با خط‌چین تا نقطه‌ی شهر (در بزرگ‌نمایی زیاد): مکانی که جای دقیقش در شهر ثبت نشده و فقط مختصات شهر را دارد؛ جای نشانه معنایی ندارد"));
   $("legend").replaceChildren(...rows);
 }
@@ -913,10 +987,14 @@ function showEvent(id) {
   for (const n of e.narrations) {
     const s = A.sources[n.source_id], box = el("div", "nar"), src = el("div", "src", sourceLabel(s));
     used.add(n.source_id);
+    if (n.id) box.dataset.nid = n.id;
     src.append(el("span", null, ` · ${n.locator.split("(")[0].trim()} · منبع ${PERSP[n.perspective] || n.perspective} · درجه‌ی ${fa(n.tier)}`));
     src.append(el("span", n.verified ? "vok" : "vno", n.verified ? " · ✓ نقل در متن منبع یافت شد" : " · هنوز راستی‌آزمایی نشده"));
     if (draft) src.append(dtag());
+    const [ab, anote] = approvalNodes(n.id);
+    src.append(ab);
     box.append(src);
+    if (anote) box.append(anote);
     if (n.text_ar) { const q = el("span", "text", n.text_ar); q.lang = "ar"; box.append(q); }
     if (n.translation_fa) box.append(el("div", "fa", n.translation_fa));
     if (n.url) { const a = el("a", "sub", "متن منبع"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
