@@ -501,8 +501,11 @@ function renderPhases() {
     const span = p.span ? (p.span[0] === p.span[1] ? yearText(p.span[0]) : `${yearText(p.span[0]).replace(/ق$/, "")} تا ${yearText(p.span[1])}`) : "";
     const t = el("span", null, p.title_fa);
     if (p.draft) t.append(dtag());
+    // scope: the years the phase is planned to cover (docs/proposal.md), not a date from the sources; shown apart
+    // from the sourced span so a draft that does not reach its end yet does not look as if it did.
+    const scope = p.scope ? `دامنه‌ی این دوره در طرح: ${fa(p.scope[0])} تا ${fa(p.scope[1])}ق` : "";
     b.append(el("i"), t, el("span", "n", `${fa(p.counts.places)} مکان · ${fa(p.counts.events)} رویداد`),
-             el("span", "sub", span && `سال‌های رویدادها (به تاریخ منابع): ${span}`));
+             el("span", "sub", [span && `سال‌های رویدادها (به تاریخ منابع): ${span}`, scope].filter(Boolean).join(" · ")));
     b.onclick = () => { if (!b.hasAttribute("aria-busy")) setPhase(p.id, !active.has(p.id)); };
     return b;
   }));
@@ -930,7 +933,8 @@ function renderLegend() {
   const row = (sw, text) => { const d = el("div"); d.append(sw, document.createTextNode(text)); return d; };
   const swatch = (cls, color) => { const s = el("span", cls); if (color) s.style.setProperty("--jc", color); return s; };
   const rows = A.journeys.map(j => row(swatch("sw", j.color), j.title));
-  for (const p of shownPhases()) rows.push(row(swatch("sw-dot", p.meta.color), `مکان بیرون از سفرها در «${p.meta.title_fa}»`));
+  for (const p of shownPhases()) { const r = row(swatch("sw-dot", p.meta.color), `مکان بیرون از سفرها در «${p.meta.title_fa}»`);
+    if (p.meta.draft) r.append(dtag()); rows.push(r); }
   const captives = A.journeys.some(j => j.id === "captives-journey-61");
   rows.push(row(swatch("sw-dash"), "خط‌چین: مسیر بی‌راه مشخص (خط مستقیم میان دو منزل)" +
     (captives ? "؛ کاروان اسیران همه خط‌چین است چون راهش در منابع مورد اختلاف است" : "")));
