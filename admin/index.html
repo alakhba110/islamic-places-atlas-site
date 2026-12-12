@@ -185,8 +185,9 @@ async function readJson(path) {
 }
 
 // Prefer the merged file; before task 6 lands, combine the raw segment files.
-// Later phases (data/phase2/…) are appended after the pilot when their merged.json exists.
-const PHASES = ["data/pilot", "data/phase2"];
+// Later phases (data/phase2/…) are appended after the pilot when their merged.json exists. Phase 2 since v2.0
+// (P2-14b), phase 3 since v3.0 (P3-24): released layers, approved in the same queue and the same approvals.json.
+const PHASES = ["data/pilot", "data/phase2", "data/phase3"];
 async function loadData() {
   const parts = [];
   for (const dir of PHASES) { const m = await readJson(dir + "/merged.json"); if (m) parts.push([dir, m.json]); }

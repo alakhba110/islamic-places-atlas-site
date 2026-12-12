@@ -376,7 +376,10 @@ function refreshApprovals() {
 }
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const fa = n => Number(n).toLocaleString("fa-IR", { useGrouping: false });
+// One formatter for all Persian digits: toLocaleString builds a new one on every call, and layout() calls fa() per marker
+// per frame (P3-24 performance check).
+const FA_NUM = new Intl.NumberFormat("fa-IR", { useGrouping: false, maximumFractionDigits: 20 });
+const fa = n => FA_NUM.format(Number(n));
 const faDigits = s => String(s).replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const $ = id => document.getElementById(id);
@@ -747,30 +750,41 @@ function layout() {
     if (lab) labels.push(box);
     it.mergedPlaces = it.merged.length > 1;
     shownRecs.add(r); r.item = it;
-    r.marker.setOffset(it.off);
+    // P3-24: layout() runs once per frame while the map moves; with ~300 markers over three layers, writing every
+    // attribute every frame cost more than the rest of layout(). Only what changed is written (r.st: last written).
+    const st = r.st || (r.st = {});
+    const offKey = it.off.join(",");
+    if (st.off !== offKey) { r.marker.setOffset(it.off); st.off = offKey; }
     if (r.label.textContent !== text) r.label.textContent = text;
-    b.hidden = false;
+    if (b.hidden) b.hidden = false;
+    // (classList.toggle to the state a class already has changes nothing; MapLibre's own classes stay on the element)
     b.classList.toggle("side", it.side);
     b.classList.toggle("east", !!it.east);
     b.classList.toggle("nocoord", it.side && r.shared);
     b.classList.toggle("clu", more > 0);
     b.classList.toggle("dim", dim);
     b.classList.toggle("nolabel", !lab);
-    if (isCur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    if (st.cur !== isCur) { if (isCur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); st.cur = isCur; }
     const names = all.map(x => x.p.name_fa).join("، ");
     const hub = it.side ? r.group.find(g => g.id !== r.id && (g.resolution === "area" || g.resolution === "point")) : null;
-    const noSpot = `جای دقیق ${r.p.name_fa} ثبت نشده${hub ? ` (فقط می‌دانیم در ${hub.name_fa} است)` : ""}؛ نشانه‌ی توخالی کنار نقطه‌ی مشترک چیده شده و خط‌چین به آن می‌رسد`;
-    b.setAttribute("aria-label", it.mergedPlaces ? `${fa(all.length)} مکان نزدیک هم: ${names}. بزرگ‌نمایی`
-      : it.side ? `${names}. ${noSpot}` : names);
-    b.title = it.side ? noSpot + "." : "";
+    const noSpot = it.side ? `جای دقیق ${r.p.name_fa} ثبت نشده${hub ? ` (فقط می‌دانیم در ${hub.name_fa} است)` : ""}؛ نشانه‌ی توخالی کنار نقطه‌ی مشترک چیده شده و خط‌چین به آن می‌رسد` : "";
+    const aria = it.mergedPlaces ? `${fa(all.length)} مکان نزدیک هم: ${names}. بزرگ‌نمایی` : it.side ? `${names}. ${noSpot}` : names;
+    if (st.aria !== aria) { b.setAttribute("aria-label", aria); st.aria = aria; }
+    const title = it.side ? noSpot + "." : "";
+    if (st.title !== title) { b.title = title; st.title = title; }
     let lead = b.querySelector("s");
     if (it.side) {
-      if (!lead) { lead = el("s"); lead.setAttribute("aria-hidden", "true"); b.prepend(lead); }
-      lead.style.width = Math.hypot(...it.off) + "px";
-      lead.style.transform = `rotate(${Math.atan2(-it.off[1], -it.off[0])}rad)`;
-    } else lead?.remove();
+      if (!lead) { lead = el("s"); lead.setAttribute("aria-hidden", "true"); b.prepend(lead); st.lead = null; }
+      if (st.lead !== offKey) {
+        lead.style.width = Math.hypot(...it.off) + "px";
+        lead.style.transform = `rotate(${Math.atan2(-it.off[1], -it.off[0])}rad)`;
+        st.lead = offKey;
+      }
+    } else if (lead) { lead.remove(); st.lead = null; }
   });
-  for (const r of markers.values()) if (!shownRecs.has(r)) { r.el.hidden = true; r.item = null; r.el.removeAttribute("aria-current"); }
+  for (const r of markers.values()) if (!shownRecs.has(r) && (r.item || !r.el.hidden)) {
+    r.el.hidden = true; r.item = null; r.el.removeAttribute("aria-current"); if (r.st) r.st.cur = false;
+  }
 }
 function clickMarker(r) {
   const it = r.item;
@@ -865,6 +879,7 @@ function drawTicks() {
   const width = $("tlr").clientWidth || 300, gap = 100 * 64 / width;   // keep labels ~64px apart
   const years = new Set(A.timeline.map(id => A.events[id].y).filter(y => y != null));
   const byYear = years.size > 4, cands = [];
+  const scopeEnds = new Set(shownPhases().map(p => p.meta.scope?.[1]).filter(Boolean));
   let last = null;
   A.timeline.forEach((id, i) => {
     const e = A.events[id];
@@ -874,7 +889,8 @@ function drawTicks() {
     const newYear = !last || last.split("/")[0] !== String(e.y);
     last = k;
     const round = [100, 50, 10, 5].find(r => e.y % r === 0) || 1;
-    cands.push({ i, e, score: (cands.length ? 0 : 1e6) + (newYear ? 1000 + round : 0) });
+    // P3-24: a sourced year that is the planned end of a shown phase (329 AH for phase 3) is labelled first
+    cands.push({ i, e, score: (cands.length ? 0 : 1e6) + (newYear ? 1000 + round + (scopeEnds.has(e.y) ? 1e4 : 0) : 0) });
   });
   if (cands.length > 1) cands.at(-1).score += 1e5;                 // both ends of the span get a label
   const picked = [];
