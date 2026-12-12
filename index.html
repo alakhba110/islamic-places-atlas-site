@@ -145,6 +145,19 @@ footer { margin-top: auto; font-size: 11px; color: var(--muted); }
 ol.stations li.future button { opacity: .4; }
 ol.stations li.empty { font-size: 12px; color: var(--muted); padding: 6px; }
 .mk[hidden] { display: none; }
+/* P2-14b: picker for places stacked on one spot at every zoom (openPicker). */
+.picker { position: fixed; z-index: 6; width: min(280px, calc(100vw - 16px)); max-height: 50vh; overflow: auto; padding: 8px 10px;
+  background: color-mix(in srgb, var(--panel) 97%, transparent); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .45); font-size: 13px; color: var(--ink); }
+.picker p { margin: 0 0 6px; padding-inline-end: 22px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.picker ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.picker li button { width: 100%; text-align: start; background: none; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--ink); font: inherit; padding: 5px 8px; cursor: pointer; }
+.picker li button:hover, .picker li button:focus-visible { border-color: var(--gold); outline: none; background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.picker li button[aria-current="true"] { border-color: var(--ink); }
+.picker li .sub { display: block; font-size: 11px; color: var(--muted); }
+.picker .x { position: absolute; top: 4px; inset-inline-end: 6px; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; }
+.picker .x:focus-visible { outline: 2px solid var(--gold); border-radius: 4px; }
 .mk.dim { opacity: .28; }
 .mk.dim b { display: none; }
 .tl { position: fixed; z-index: 4; left: 16px; right: 416px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -584,6 +597,7 @@ map.on("load", async () => {
   map.addLayer({ id: "legs-straight", type: "line", source: "legs", filter: ["==", ["get", "via"], "straight"],
     paint: { "line-color": ["get", "c"], "line-width": 2.5, "line-dasharray": [2, 2] } });
   map.on("move", queueLayout);
+  map.on("movestart", () => closePicker());
   addEventListener("resize", queueLayout);
   mapReady = true;
   if (A) syncMap();
@@ -680,7 +694,8 @@ function syncMap() {
 //  1. below EXPAND_Z a coordinate group is drawn as its first place, labelled "+n"; from EXPAND_Z its places fan out
 //     in a column west of the shared point, each with a dashed leader line to it (their exact spots are not recorded);
 //  2. markers whose dots would overlap on screen merge into the one with the highest priority (current place, key
-//     cities, most events) - clicking a merged marker zooms in;
+//     cities, most events) - clicking a merged marker zooms in; places that stay stacked even at the map's maxZoom
+//     (P2-14b: the Ka'ba and al-Masjid al-Haram are ~1 m apart) open a picker list instead (openPicker);
 //  3. labels are placed by priority and hidden where they would cover a label or dot already placed; below
 //     LABEL_Z only key cities and the current place keep a label.
 let GROUPS = [], currentPlace = null, zoomOnFocus = null, layoutQueued = false;
@@ -713,7 +728,8 @@ function layout() {
   items.sort((a, b) => prio(b) - prio(a));
   const placed = [];
   for (const it of items) {
-    const near = !it.side && !it.hub && placed.find(q => !q.side && !q.hub && Math.abs(q.x - it.x) < CLUSTER_PX && Math.abs(q.y - it.y) < CLUSTER_PX);
+    // A group's hub merges too: a marker of another group drawn on it would hide it or be hidden (P2-14b)
+    const near = !it.side && placed.find(q => !q.side && Math.abs(q.x - it.x) < CLUSTER_PX && Math.abs(q.y - it.y) < CLUSTER_PX);
     if (near) near.merged.push(it); else { it.merged = [it]; placed.push(it); }
   }
   const dots = placed.map(it => [it.x - 8, it.y - 8, it.x + 8, it.y + 8]), labels = [];
@@ -760,6 +776,10 @@ function clickMarker(r) {
   const it = r.item;
   if (!it) return;
   if (it.mergedPlaces) {          // several places too close to tell apart at this zoom: zoom in until they part
+    // ...unless no zoom can part them: every pair would still overlap at maxZoom, or the map is already there.
+    const z = map.getZoom(), k = 2 ** (map.getMaxZoom() - z);
+    const apart = it.merged.some(a => it.merged.some(b => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * k >= CLUSTER_PX));
+    if (!apart || z >= map.getMaxZoom() - 0.05) return openPicker(it);
     const lls = it.merged.flatMap(m => m.recs.map(x => x.ll));
     const bounds = lls.reduce((b, ll) => b.extend(ll), new ML.LngLatBounds(lls[0], lls[0]));
     const fit = map.cameraForBounds(bounds, { padding: 70 }) || {};
@@ -770,6 +790,46 @@ function clickMarker(r) {
   if (it.recs.length > 1 && map.getZoom() < EXPAND_Z) zoomOnFocus = EXPAND_Z + 1;   // a city with places inside it: open it
   location.hash === `#place=${encodeURIComponent(r.id)}` ? route() : go("place", r.id);
 }
+
+// Picker for markers that stay on top of each other at every zoom (P2-14b): a small list next to the marker, one
+// button per place. Keyboard: focus moves to the first place; arrows move, Escape closes and returns to the marker.
+let picker = null;
+function closePicker(focusBack) {
+  if (!picker) return;
+  const { box, from } = picker;
+  picker = null; box.remove();
+  if (focusBack && from && !from.hidden) from.focus();
+}
+function openPicker(it) {
+  closePicker();
+  const recs = it.merged.flatMap(m => m.recs), from = it.rep.el;
+  const box = el("div", "picker"), list = el("ul"), close = el("button", "x", "×");
+  box.id = "picker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", `${fa(recs.length)} مکان روی هم`);
+  close.type = "button"; close.setAttribute("aria-label", "بستن فهرست"); close.onclick = () => closePicker(true);
+  for (const r of recs) {
+    const li = el("li"), b = el("button", null, r.p.name_fa);
+    b.type = "button"; b.dataset.id = r.id;
+    b.append(el("span", "sub", resText(r.p) + (r.p.certainty ? " · قطعیت جا: " + (CERT[r.p.certainty] || r.p.certainty) : "")));
+    if (r.id === currentPlace) b.setAttribute("aria-current", "true");
+    b.onclick = () => { closePicker(); from.focus({ preventScroll: true }); location.hash === `#place=${encodeURIComponent(r.id)}` ? route() : go("place", r.id); };
+    li.append(b); list.append(li);
+  }
+  box.append(el("p", null, `${fa(recs.length)} مکان در این بزرگ‌نمایی روی هم افتاده‌اند؛ یکی را انتخاب کنید:`), close, list);
+  box.onkeydown = e => {
+    const bs = [...box.querySelectorAll("li button")], i = bs.indexOf(document.activeElement);
+    if (e.key === "Escape") { closePicker(true); e.preventDefault(); e.stopPropagation(); }
+    else if (e.key === "ArrowDown") { bs[(i + 1) % bs.length].focus(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { bs[(i - 1 + bs.length) % bs.length].focus(); e.preventDefault(); }
+  };
+  document.body.append(box);
+  const m = $("map").getBoundingClientRect(), pt = { x: m.left + it.x, y: m.top + it.y }, w = box.offsetWidth, h = box.offsetHeight;
+  const vw = document.documentElement.clientWidth, vh = innerHeight;
+  box.style.left = Math.max(8, Math.min(vw - w - 8, pt.x - w / 2)) + "px";
+  box.style.top = Math.max(8, Math.min(vh - h - 8, pt.y + 14 + h > vh - 8 ? pt.y - 14 - h : pt.y + 14)) + "px";
+  picker = { box, from };
+  box.querySelector("li button").focus({ preventScroll: true });
+}
+addEventListener("pointerdown", e => { if (picker && !picker.box.contains(e.target) && e.target !== picker.from && !picker.from.contains(e.target)) closePicker(); }, true);
 
 // ---- filters and timeline (task 11; across the shown phases since P2-14a) ----
 const catOk = id => A.events[id].categories.some(c => on.has(c));
@@ -945,12 +1005,12 @@ function renderLegend() {
   $("legend").replaceChildren(...rows);
 }
 
+const resText = p => p.resolution === "point" ? "نقطه‌ی مشخص"
+  : p.resolution === "area" ? `محدوده${p.radius_km ? `، شعاع ${fa(p.radius_km)} کیلومتر` : ""}`
+  : p.resolution === "approximate" ? `جای حدودی${p.radius_km ? ` ± ${fa(p.radius_km)} کیلومتر` : ""}` : "بی‌مختصات";
 function placeBadges(p) {
   const box = el("div", "badges");
-  const res = p.resolution === "point" ? "نقطه‌ی مشخص"
-    : p.resolution === "area" ? `محدوده${p.radius_km ? `، شعاع ${fa(p.radius_km)} کیلومتر` : ""}`
-    : p.resolution === "approximate" ? `جای حدودی${p.radius_km ? ` ± ${fa(p.radius_km)} کیلومتر` : ""}` : "بی‌مختصات";
-  box.append(el("span", "badge", "دقت مکانی: " + res));
+  box.append(el("span", "badge", "دقت مکانی: " + resText(p)));
   const sh = markers.get(p.id);
   if (sh?.shared) { const hub = sh.group.find(g => g.id !== p.id && (g.resolution === "area" || g.resolution === "point"));
     box.append(el("span", "badge approximate", hub ? `جای دقیق در ${hub.name_fa} ثبت نشده؛ مختصات همان شهر` : "جای دقیق ثبت نشده؛ مختصات با مکان‌های دیگر یکی است")); }
