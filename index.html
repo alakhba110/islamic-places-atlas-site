@@ -200,6 +200,22 @@ ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
 .sw-nocoord { height: 10px; width: 10px !important; border-radius: 50%; border: 2px dashed var(--muted); }
 .sw-appr { height: 10px; border: 1px solid var(--muted); border-radius: 6px; }
 .sw-dot { height: 10px; width: 10px !important; border-radius: 50%; background: var(--jc); }
+/* Customer round 1 (docs/customer/feedback.md): start button, one journey at a time, share and step buttons. */
+.lead { margin: 10px 0 0; font-size: 13px; color: var(--ink); }
+.start { margin-top: 10px; width: 100%; text-align: center; background: color-mix(in srgb, var(--gold) 20%, transparent); border: 1px solid var(--gold);
+  border-radius: 6px; padding: 7px 10px; cursor: pointer; font-weight: 500; }
+.apprwhy { margin: 6px 0 0; font-size: 11px; }
+.solobar { margin-bottom: 10px; font-size: 12px; border: 1px solid var(--jc); border-radius: 6px; padding: 8px 10px; background: color-mix(in srgb, var(--jc) 12%, transparent); }
+.solobar[hidden] { display: none; }
+.solobar b { display: block; font-weight: 500; font-size: 13px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; font-size: 12px; color: var(--muted); }
+.acts button { background: none; border: 1px solid var(--border); border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 12px; color: var(--ink); }
+.acts button:hover { border-color: var(--gold); }
+.acts button:disabled { opacity: .4; cursor: default; }
+.acts button:focus-visible, .start:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+ul.hits li.grp { font-size: 11px; color: var(--gold); padding: 6px 6px 0; }
+details.disp { color: var(--ink); }
+details.disp div { margin-top: 6px; }
 .toggle { display: none; }
 @media (max-width: 720px) {
   .panel { top: auto; height: 50%; width: 100%; border-left: 0; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; }
@@ -218,18 +234,23 @@ ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
 <aside class="panel" id="panel">
   <div class="head">
     <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
-      <h1>اطلس اماکن تاریخ اسلام<small id="sub">پیش‌نمایش · هر دوره لایه‌ای است که می‌توان روشن یا خاموش کرد</small></h1>
+      <h1>اطلس اماکن تاریخ اسلام<small id="sub">نقشه‌ی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق</small></h1>
       <button class="toggle" id="toggle" aria-expanded="true">جمع کردن</button>
     </div>
     <!-- Shown while a draft phase is on (P2-14d); inside .head so it stays visible when the phone panel is collapsed. -->
     <div class="draftbar" id="draftbar" role="status"></div>
   </div>
-  <div><span class="draft" id="draft">پیش‌نویس · تأیید رهبر هنوز نه</span></div>
+  <div>
+    <p class="lead">جایی، رویدادی یا کسی را جست‌وجو کنید یا سفری را دنبال کنید. هر رویداد با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه آمده است.</p>
+    <button class="start" id="start" type="button">از اینجا شروع کنید: سفر امام حسین (ع) از مدینه تا کربلا</button>
+  </div>
+  <div><span class="draft" id="draft">پیش‌نویس · تأیید رهبر هنوز نه</span>
+    <p class="apprwhy">«راستی‌آزمایی ماشینی» یعنی نقل عربی در متن منبع پیدا شده است. «رهبر» یعنی رهبر پروژه‌ی این اطلس، که روایت‌ها را در پایان کار یک‌به‌یک بررسی می‌کند.</p></div>
 
   <section class="search" role="search">
-    <h2><label for="q">جست‌وجوی مکان</label></h2>
-    <input type="search" id="q" placeholder="نام فارسی، عربی یا امروزی؛ مثلاً کوفه یا الكوفة" autocomplete="off" aria-controls="hits" aria-describedby="hitsnote">
-    <span id="hitsnote" hidden>در همه‌ی دوره‌ها جست‌وجو می‌کند؛ مکانی از دوره‌ی خاموش آن دوره را روشن می‌کند.</span>
+    <h2><label for="q">جست‌وجوی مکان، رویداد یا شخص</label></h2>
+    <input type="search" id="q" placeholder="مثلاً کوفه، عاشورا یا زینب" autocomplete="off" aria-controls="hits" aria-describedby="hitsnote">
+    <span id="hitsnote" hidden>مکان‌ها در همه‌ی دوره‌ها و رویدادها و اشخاص در دوره‌های روشن جست‌وجو می‌شوند؛ مکانی از دوره‌ی خاموش آن دوره را روشن می‌کند.</span>
     <ul class="hits" id="hits" aria-live="polite"></ul>
   </section>
 
@@ -245,6 +266,7 @@ ul.hits li.none { font-size: 12px; color: var(--muted); padding: 4px 6px; }
 
   <section>
     <h2>سفرها</h2>
+    <div class="solobar" id="solobar" hidden></div>
     <div class="tabs" id="tabs"></div>
     <ol class="stations" id="stations"></ol>
   </section>
@@ -301,6 +323,11 @@ function mapUnavailable(why) {
 }
 // Pilot journeys keep their colours; any other journey gets a stable colour from its id.
 const JCOLOR = { "husayn-journey-60-61": "--gold", "muslim-journey-60": "--lapis", "captives-journey-61": "--warn" };
+// Released journeys: hand-picked so that no two look alike (customer round 1); drafts still take a colour from their id.
+Object.assign(JCOLOR, { "hijra-thawr-to-medina": "#4fb3a9", "badr-campaign-2": "#d9534f", "ali-march-to-basra-36": "#7fb36a",
+  "ali-march-to-siffin-36": "#c27bd1", "hasan-kufa-madain-medina-41": "#e6e06a", "farewell-hajj-10": "#f29ac0", "tawwabin-march-65": "#a8713a",
+  "baqir-summons-to-sham": "#9fd0d6", "kazim-captivity-179-183": "#a3a0ff", "rida-journey-medina-merv-tus-200-203": "#35d488",
+  "hadi-journey-medina-samarra": "#f2f2f2" });
 const PALETTE = ["#4fb3a9", "#c27bd1", "#7fb36a", "#d46a6a", "#6aa0d4", "#d4b16a", "#e08fb0", "#9fd0d6"];
 const BOUNDS = { w: -18, e: 80, s: 5, n: 50 };       // camera stays over the Islamic world
 const KEY = new Set(["medina", "mecca", "karbala", "kufa", "damascus"]);
@@ -384,7 +411,7 @@ const faDigits = s => String(s).replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const $ = id => document.getElementById(id);
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
-const jcolor = id => JCOLOR[id] ? css(JCOLOR[id]) : PALETTE[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+const jcolor = id => JCOLOR[id] ? (JCOLOR[id][0] === "#" ? JCOLOR[id] : css(JCOLOR[id])) : PALETTE[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
 const yearText = y => y > 0 ? `${fa(y)}ق` : `${fa(-y)} سال پیش از هجرت`;   // sourced years only (year < 0 = before the hijra)
 
 const ML = window.maplibregl || inert;
@@ -422,10 +449,23 @@ const CATS = { journey: "سفرها و منزلگاه‌ها", political: "رو�
                sacred_site: "مساجد و حرم‌ها", grave: "قبور", historic_place: "شهرها و اماکن تاریخی" };
 const MONTHS = ["محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذی‌القعده", "ذی‌الحجه"];
 const on = new Set(Object.keys(CATS));
-const TL = { n: 0, step: 0, idx: new Map(), timer: null };
+const TL = { n: 0, step: 0, idx: new Map(), list: [], timer: null };
+// One journey shown alone (#journey=<id>): the map, the timeline and the player are limited to its events, in its own order.
+let solo = null, soloIds = null;
+const inSolo = id => !solo || soloIds.has(id);
+function setSolo(id) {
+  const j = id && A.journeys.find(j => j.id === id);
+  solo = j ? j.id : null; soloIds = j ? new Set(j.ids) : null;
+  TL.list = j ? j.ids : A.timeline;
+  TL.n = TL.list.length; TL.step = TL.n; TL.idx = new Map(TL.list.map((id, i) => [id, i]));
+}
+function changeSolo(id) { if ((id || null) === solo) return; stop(); setSolo(id); refreshTimeline(); renderSolo(); applyFilters(); }
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const meta = id => IDX.phases.find(p => p.id === id);
 const isDraft = id => !!meta(id)?.draft;
+const sname = m => m.short_fa || m.title_fa.split(":")[0];
+// «راه علی (ع) از کوفه به صفین: نخیله ← … (۳۶–۳۷ق)» -> «راه علی (ع) از کوفه به صفین»
+const jname = t => t.split(":")[0].replace(/\s*\([^)]*[۰-۹][^)]*\)\s*$/, "").trim() || t;
 const dtag = () => { const t = el("span", "dtag", "پیش‌نویس"); t.title = `${DRAFT}. ${DRAFT_WHY}`; return t; };
 const draftBadge = text => { const b = el("span", "badge draftb", text || DRAFT); b.title = DRAFT_WHY; return b; };
 
@@ -472,7 +512,7 @@ function rebuild(fromLink) {
     for (const [id, e] of Object.entries(atlas.events)) if (!(id in A.events)) { A.events[id] = e; EPH.set(id, m.id); }
     for (const k of ["places", "sources", "persons"]) for (const [id, v] of Object.entries(atlas[k])) if (!(id in A[k])) A[k][id] = v;
     const mine = id => EPH.get(id) === m.id;
-    for (const j of atlas.journeys) A.journeys.push({ id: j.id, title: j.title_fa.split("(")[0].trim() || j.title_fa, ids: j.event_ids.filter(mine),
+    for (const j of atlas.journeys) A.journeys.push({ id: j.id, title: jname(j.title_fa), full: j.title_fa, ids: j.event_ids.filter(mine),
                                                       roads: j.roads, phase: m.id, color: jcolor(j.id) });
     const other = atlas.other_event_ids.filter(mine);
     if (other.length) A.other.push({ id: "other:" + m.id, phase: m.id, ids: other, color: m.color,
@@ -487,20 +527,21 @@ function rebuild(fromLink) {
     if (!PLACES.has(p.id)) PLACES.set(p.id, { ...f, properties: { ...p, event_ids: ids, phases: [m.id] } });
     else { const q = PLACES.get(p.id).properties; q.phases.push(m.id); for (const id of ids) if (!q.event_ids.includes(id)) q.event_ids.push(id); }
   }
-  TL.n = A.timeline.length; TL.step = TL.n; TL.idx = new Map(A.timeline.map((id, i) => [id, i]));
+  setSolo(solo);
 
   for (const b of $("phases").children) b.setAttribute("aria-pressed", String(active.has(b.dataset.id)));
-  $("sub").textContent = list.length ? "پیش‌نمایش · دوره‌های روشن: " + list.map(p => p.meta.title_fa).join("، ") : "پیش‌نمایش · هیچ دوره‌ای روشن نیست";
+  $("sub").textContent = list.length ? "مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق · دوره‌های روشن: " + list.map(p => sname(p.meta)).join("، ") : "هیچ دوره‌ای روشن نیست";
   countLine();
   const drafts = list.filter(p => p.meta.draft), bar = $("draftbar");
   bar.classList.toggle("on", drafts.length > 0);
   bar.replaceChildren(...(drafts.length ? [el("b", null, DRAFT), el("span", "why",
     ` · لایه‌ی ${drafts.map(p => `«${p.meta.title_fa}»`).join("، ")} روشن است. ${DRAFT_WHY} هر مکان، رویداد و روایت این لایه برچسب «پیش‌نویس» دارد.`),
-    el("span", "short", ` · لایه‌ی ${drafts.map(p => `«${p.meta.title_fa.split(":")[0]}»`).join("، ")} روشن است`)] : []));
+    el("span", "short", ` · لایه‌ی ${drafts.map(p => `«${sname(p.meta)}»`).join("، ")} روشن است`)] : []));
   // Station rows and markers still hold the previous phases' ids: clear them before anything filters them.
   $("stations").replaceChildren();
-  renderChips(); refreshTimeline(); syncMap(); renderTabs(); renderLegend();
+  renderChips(); refreshTimeline(); syncMap(); renderTabs(); renderSolo(); renderLegend();
   quiet = !fromLink; try { route(!fromLink); } finally { quiet = false; }
+  setTimeout(named, 0);              // ready before the first keystroke
 }
 
 function countLine() {
@@ -519,9 +560,10 @@ function renderPhases() {
     if (p.draft) t.append(dtag());
     // scope: the years the phase is planned to cover (docs/proposal.md), not a date from the sources; shown apart
     // from the sourced span so a draft that does not reach its end yet does not look as if it did.
-    const scope = p.scope ? `دامنه‌ی این دوره در طرح: ${fa(p.scope[0])} تا ${fa(p.scope[1])}ق` : "";
+    const scope = p.scope ? `دوره: ${fa(p.scope[0])} تا ${fa(p.scope[1])}ق` : "";
+    const late = p.scope && p.span && p.span[1] > p.scope[1] ? "، با چند گزارش از سال‌های بعد" : "";
     b.append(el("i"), t, el("span", "n", `${fa(p.counts.places)} مکان · ${fa(p.counts.events)} رویداد`),
-             el("span", "sub", [span && `سال‌های رویدادها (به تاریخ منابع): ${span}`, scope].filter(Boolean).join(" · ")));
+             el("span", "sub", [scope, span && `رویدادها به تاریخ منابع: ${span}${late}`].filter(Boolean).join(" · ")));
     b.onclick = () => { if (!b.hasAttribute("aria-busy")) setPhase(p.id, !active.has(p.id)); };
     return b;
   }));
@@ -561,15 +603,47 @@ function showHits(text) {
   const rank = h => h.words.some(w => w.startsWith(q)) ? 0 : h.words.some(w => w.split(" ").some(x => x.startsWith(q))) ? 1
     : h.words.some(w => w.includes(q)) ? 2 : -1;
   const found = INDEX.map(h => [rank(h), h]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length).slice(0, 10);
-  if (!found.length) return hits.replaceChildren(el("li", "none", "مکانی با این نام در دوره‌های ساخته‌شده نیست."));
+  const { persons: P, events: E } = named(), persons = pick(P, q, 4), events = pick(E, q, 8);
+  if (!found.length && !persons.length && !events.length)
+    return hits.replaceChildren(el("li", "none", "مکان، رویداد یا شخصی با این نام پیدا نشد. رویدادها و اشخاص فقط در دوره‌های روشن جست‌وجو می‌شوند."));
   hits.replaceChildren(...found.map(([, h]) => {
     const li = el("li"), b = el("button", null, h.name);
     if (h.ar) { const a = el("span", "ar sub", "  " + h.ar); a.lang = "ar"; b.append(a); }
     for (const pid of h.phases) { const m = meta(pid), t = el("span", "ph"); t.style.setProperty("--pc", m.color);
-      t.append(el("i"), document.createTextNode(m.title_fa.split(":")[0] + (m.draft ? " (پیش‌نویس)" : "") + (active.has(pid) ? "" : " (خاموش)"))); b.append(t); }
+      t.append(el("i"), document.createTextNode(sname(m) + (m.draft ? " (پیش‌نویس)" : "") + (active.has(pid) ? "" : " (خاموش)"))); b.append(t); }
     b.onclick = () => { location.hash === `#place=${encodeURIComponent(h.id)}` ? route() : go("place", h.id); };
     li.append(b); return li;
-  }));
+  }), ...group("رویدادها", events, id => ["event", faDigits(A.events[id].date), EPH.get(id)]),
+      ...group("اشخاص", persons, () => ["person", ""]));
+}
+// Events and persons of the shown phases (their files are loaded; the index holds only places).
+let namedOf = null, NAMED = { persons: [], events: [] };
+function named() {                    // [id, name, normalized name], built once per set of shown phases
+  if (A && namedOf !== A) {
+    namedOf = A;
+    const has = new Set(Object.values(A.events).flatMap(e => e.person_ids || []));
+    const row = (id, name) => [id, name, norm(name)];
+    NAMED = { events: Object.entries(A.events).map(([id, e]) => row(id, e.title_fa)),
+              persons: Object.entries(A.persons).filter(([id, name]) => name && has.has(id)).map(([id, name]) => row(id, name)) };
+  }
+  return NAMED;
+}
+function pick(rows, q, max) {
+  const out = [];
+  for (const [id, name, n] of rows) {
+    const at = n.indexOf(q);
+    if (at >= 0) out.push([at === 0 ? 0 : (" " + n).includes(" " + q) ? 1 : 2, id, name]);
+  }
+  return out.sort((a, b) => a[0] - b[0] || a[2].length - b[2].length).slice(0, max);
+}
+function group(title, rows, info) {
+  return rows.length ? [el("li", "grp", title), ...rows.map(([, id, name]) => {
+    const [kind, sub, ph] = info(id), li = el("li"), b = el("button", null, name);
+    if (sub) b.append(el("span", "sub", "  " + sub));
+    if (ph && isDraft(ph)) b.append(dtag());
+    b.onclick = () => open(kind, id);
+    li.append(b); return li;
+  })] : [];
 }
 
 // ---- map layers ----
@@ -710,7 +784,7 @@ function queueLayout() {
 function layout() {
   if (!mapReady || !A) return;
   const z = map.getZoom(), expand = z >= EXPAND_Z, cur = currentPlace;
-  const passes = r => !r.p.event_ids.length || r.p.event_ids.some(catOk);
+  const passes = r => (!r.p.event_ids.length && !solo) || r.p.event_ids.some(id => catOk(id) && inSolo(id));
   const items = [];
   for (const g of GROUPS) {
     const rs = g.recs.filter(passes);
@@ -745,7 +819,7 @@ function layout() {
     const dim = !ids.some(shown);
     const w = text.length * 6.6 + 14, h = 19;
     const box = it.side ? (it.east ? [it.x + 6, it.y - h / 2, it.x + 12 + w, it.y + h / 2] : [it.x - 12 - w, it.y - h / 2, it.x - 6, it.y + h / 2]) : [it.x - w / 2, it.y - 10 - h, it.x + w / 2, it.y - 9];
-    let lab = !dim && (z >= LABEL_Z || KEY.has(r.id) || isCur);
+    let lab = !dim && (z >= LABEL_Z || solo || KEY.has(r.id) || isCur);
     if (lab && !isCur) lab = !dots.some((d, j) => j !== i && hit(d, box)) && !labels.some(l => hit(l, box));
     if (lab) labels.push(box);
     it.mergedPlaces = it.merged.length > 1;
@@ -848,7 +922,7 @@ addEventListener("pointerdown", e => { if (picker && !picker.box.contains(e.targ
 // ---- filters and timeline (task 11; across the shown phases since P2-14a) ----
 const catOk = id => A.events[id].categories.some(c => on.has(c));
 const timeOk = id => TL.step >= TL.n || (TL.idx.has(id) && TL.idx.get(id) <= TL.step);
-const shown = id => catOk(id) && timeOk(id);
+const shown = id => inSolo(id) && catOk(id) && timeOk(id);
 
 function renderChips() {
   const count = {};
@@ -864,7 +938,7 @@ function renderChips() {
 function initTimeline() {
   const r = $("tlr");
   r.oninput = () => { stop(); setStep(+r.value, true); };
-  $("tlall").onclick = () => { stop(); setStep(TL.n); };
+  $("tlall").onclick = () => { stop(); setStep(TL.n); if (solo) fitJourney(); };
   $("play").onclick = () => TL.timer ? stop() : play();
   addEventListener("resize", () => A && drawTicks());
 }
@@ -877,11 +951,11 @@ function refreshTimeline() {
 // sourced year changes (longer spans, e.g. up to 656), preferring round years where labels would collide.
 function drawTicks() {
   const width = $("tlr").clientWidth || 300, gap = 100 * 64 / width;   // keep labels ~64px apart
-  const years = new Set(A.timeline.map(id => A.events[id].y).filter(y => y != null));
+  const years = new Set(TL.list.map(id => A.events[id].y).filter(y => y != null));
   const byYear = years.size > 4, cands = [];
   const scopeEnds = new Set(shownPhases().map(p => p.meta.scope?.[1]).filter(Boolean));
   let last = null;
-  A.timeline.forEach((id, i) => {
+  TL.list.forEach((id, i) => {
     const e = A.events[id];
     if (e.y == null || (!byYear && !e.m)) return;                   // month view: year-only dates get no tick
     const k = byYear ? `${e.y}` : `${e.y}/${e.m}`;
@@ -911,10 +985,10 @@ function setStep(step, follow) {
   $("tlr").value = TL.step;
   applyFilters(); caption();
   if (follow && TL.step < TL.n) {
-    const id = A.timeline[TL.step], p = A.events[id].place_ids.find(q => PLACES.has(q));
-    if (p && map.loaded()) {
-      const c = PLACES.get(p).geometry.coordinates;
-      reduced ? map.jumpTo({ center: c }) : map.easeTo({ center: c, duration: 900 });
+    const id = TL.list[TL.step], p = A.events[id].place_ids.find(q => PLACES.has(q));
+    if (p && mapReady) {           // not map.loaded(): it is false right after applyFilters(), so the map never followed
+      const cam = { center: PLACES.get(p).geometry.coordinates, zoom: solo ? Math.max(map.getZoom(), 5.5) : map.getZoom() };
+      reduced ? map.jumpTo(cam) : map.easeTo({ ...cam, duration: 900 });
       currentPlace = p; queueLayout();
     }
   }
@@ -925,7 +999,7 @@ function play() {
   $("play").textContent = "❚❚"; $("play").setAttribute("aria-label", "توقف");
   const tick = () => {
     let s = TL.step + 1;
-    while (s < TL.n && !catOk(A.timeline[s])) s++;       // skip events hidden by the category filter
+    while (s < TL.n && !catOk(TL.list[s])) s++;       // skip events hidden by the category filter
     if (s >= TL.n) { stop(); setStep(TL.n); return; }
     setStep(s, true);
   };
@@ -938,13 +1012,15 @@ function stop() {
 function caption() {
   const c = $("tlcap");
   if (!TL.n) return c.replaceChildren(el("b", null, "نوار زمان خالی است"), document.createTextNode(" · یک دوره را روشن کنید."));
+  if (TL.step >= TL.n && solo) return c.replaceChildren(el("b", null, A.journeys.find(j => j.id === solo).title),
+    document.createTextNode(` · ${fa(TL.n)} گام. دکمه‌ی پخش همین سفر را گام‌به‌گام نشان می‌دهد.`));
   if (TL.step >= TL.n) {
     const u = A.undated.length;
     c.replaceChildren(el("b", null, "همه‌ی رویدادها"),
       document.createTextNode(` · برای دیدن سفرها در زمان، دکمه‌ی پخش را بزنید یا نوار را بکشید.${u ? ` ${fa(u)} رویداد بی‌تاریخ فقط در این حالت دیده می‌شوند.` : ""}`));
     return;
   }
-  const id = A.timeline[TL.step], e = A.events[id], b = el("button", null, e.title_fa);
+  const id = TL.list[TL.step], e = A.events[id], b = el("button", null, e.title_fa);
   b.onclick = () => { stop(); location.hash === `#event=${encodeURIComponent(id)}` ? showEvent(id) : go("event", id); };
   c.replaceChildren(el("b", null, `${fa(TL.step + 1)}/${fa(TL.n)} · ${faDigits(e.date)}`), document.createTextNode(" · "), b);
   if (isDraft(EPH.get(id))) c.append(dtag());
@@ -967,9 +1043,11 @@ function applyFilters() {
   layout();
   // Journey legs: drawn up to the timeline step; hidden with the "journey" category.
   if (mapReady) {
+    const near = solo ? ["in", ["get", "id"], ["literal", [...soloIds].flatMap(id => A.events[id].place_ids)]] : null;
+    for (const l of ["extent-fill", "extent-line"]) map.setFilter(l, near);
     const ok = on.has("journey") ? Object.keys(A.events).filter(shown) : [];
     for (const [layer, via] of [["legs-road", "thurayya"], ["legs-straight", "straight"]])
-      map.setFilter(layer, ["all", ["==", ["get", "via"], via], ["in", ["get", "to_event"], ["literal", ok]]]);
+      map.setFilter(layer, ["all", ["==", ["get", "via"], via], ["in", ["get", "to_event"], ["literal", ok]], ...(solo ? [["==", ["get", "journey_id"], solo]] : [])]);
   }
 }
 
@@ -983,11 +1061,65 @@ function renderTabs() {
     b.style.setProperty("--jc", t.color);
     b.append(el("i"), document.createTextNode(`${t.title} (${fa(t.ids.length)})`));
     if (isDraft(t.phase)) b.append(dtag());
-    b.onclick = () => { current.tab = t.id; showTab(); };
+    b.onclick = () => A.journeys.includes(t) ? open("journey", t.id) : (leaveJourney(), current.tab = t.id, showTab());
     return b;
   }));
   showTab();
 }
+// ---- one journey at a time ----
+const open = (kind, id) => location.hash === `#${kind}=${encodeURIComponent(id)}` ? route() : go(kind, id);
+function button(text, fn) { const b = el("button", null, text); b.type = "button"; b.onclick = fn; return b; }
+function leaveJourney() {
+  changeSolo(null);
+  if (location.hash.startsWith("#journey=")) { history.replaceState(null, "", location.pathname + location.search); showNothing(); }
+}
+function renderSolo() {
+  const bar = $("solobar"), j = A.journeys.find(j => j.id === solo);
+  bar.hidden = !j;
+  if (!j) return bar.replaceChildren();
+  bar.style.setProperty("--jc", j.color);
+  const acts = el("div", "acts");
+  acts.append(button("▶ پخش این سفر", () => { stop(); setStep(TL.n); play(); }), button("همه‌ی سفرها", leaveJourney), shareButton());
+  bar.replaceChildren(el("b", null, j.full), acts);
+}
+function fitJourney() {
+  if (!mapReady) return;
+  const at = A.journeys.find(j => j.id === solo).ids.flatMap(id => A.events[id].place_ids).filter(p => PLACES.has(p)).map(p => PLACES.get(p).geometry.coordinates);
+  if (!at.length) return;
+  // Not fitBounds: on the globe it leaves the ends of a long journey under the panel and the timeline. The free part of the
+  // map is what pad() leaves; at zoom z the globe draws 512 * 2^z px per 360 degrees (longitudes shrink with latitude).
+  const lng = at.map(c => c[0]), lat = at.map(c => c[1]), W = Math.min(...lng), E = Math.max(...lng), S = Math.min(...lat), N = Math.max(...lat);
+  const p = map.getPadding(), box = map.getContainer(), room = wide() ? 80 : 45;
+  const w = Math.max(80, box.clientWidth - (p.right || 0) - (p.left || 0) - 2 * room), h = Math.max(80, box.clientHeight - (p.top || 0) - (p.bottom || 0) - 2 * room);
+  const need = Math.max((E - W) * Math.cos((S + N) / 2 * Math.PI / 180) / w, (N - S) / h, 1e-6);
+  const cam = { center: [(W + E) / 2, (S + N) / 2], zoom: Math.max(map.getMinZoom(), Math.min(9, Math.log2(360 / (512 * need)))) };
+  reduced ? map.jumpTo(cam) : map.easeTo({ ...cam, duration: 900 });
+}
+function showJourney(id) {
+  current.tab = id; currentPlace = null;
+  changeSolo(id); showTab(); showNothing();
+  if (quiet) return;
+  fitJourney();
+  $("tabs").parentElement.scrollIntoView({ block: "start" });
+}
+// Share: the phone's own share sheet where there is one, else the link is copied.
+function shareButton() {
+  const b = button("فرستادن پیوند", async () => {
+    try {
+      if (!wide() && navigator.share) { await navigator.share({ title: document.title, url: location.href }); return; }
+      await navigator.clipboard.writeText(location.href); b.textContent = "پیوند کپی شد ✓";
+    } catch (e) { if (e.name === "AbortError") return; b.textContent = "کپی نشد؛ نشانی بالای مرورگر را بردارید"; }
+    setTimeout(() => { b.textContent = "فرستادن پیوند"; }, 2500);
+  });
+  return b;
+}
+function detailActions() {
+  const box = el("div", "acts");
+  box.append(button("↑ فهرست سفرها", () => $("tabs").parentElement.scrollIntoView({ block: "start" })), shareButton());
+  return box;
+}
+$("start").onclick = () => open("journey", "husayn-journey-60-61");
+
 function showTab(selected) {
   const ts = tabsList(), t = ts.find(t => t.id === current.tab);
   $("tabs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(ts[k].id === current.tab)));
@@ -1034,7 +1166,7 @@ function placeBadges(p) {
   if (STATUS[p.present_status]) box.append(el("span", "badge", STATUS[p.present_status]));
   const dr = (p.phases || []).filter(isDraft);
   if (dr.length && dr.length === p.phases.length) box.append(draftBadge());
-  else if (dr.length) box.append(draftBadge(`${DRAFT}: رویدادهای ${dr.map(x => meta(x).title_fa.split(":")[0]).join("، ")} در این مکان`));
+  else if (dr.length) box.append(draftBadge(`${DRAFT}: رویدادهای ${dr.map(x => sname(meta(x))).join("، ")} در این مکان`));
   return box;
 }
 function placeBox(id) {
@@ -1053,22 +1185,32 @@ function sourceLabel(s) {
 function showEvent(id) {
   const e = A.events[id], d = $("detail");
   if (!e) return showNothing();
+  if (!inSolo(id)) changeSolo(null);
   // Keep the chosen event visible: move an active timeline to it (or to "all" for an undated event).
   if (TL.step < TL.n && !TL.timer) setStep(TL.idx.has(id) ? TL.idx.get(id) : TL.n);
   const t = tabsList().find(t => t.ids.includes(id));
   if (t) current.tab = t.id;
   showTab(id);
   $("stations").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
-  d.replaceChildren();
+  d.replaceChildren(detailActions());
   d.append(el("h3", null, e.title_fa));
+  if (t && A.journeys.includes(t)) {
+    const k = t.ids.indexOf(id), nav = el("div", "acts"), prev = button("منزل پیشین", () => go("event", t.ids[k - 1])), next = button("منزل بعدی", () => go("event", t.ids[k + 1]));
+    prev.disabled = k === 0; next.disabled = k === t.ids.length - 1;
+    nav.append(prev, next, el("span", null, `${fa(k + 1)} از ${fa(t.ids.length)} در «${t.title}»`)); d.append(nav);
+  }
   const draft = isDraft(EPH.get(id));
   if (draft) { const bx = el("div", "badges"); bx.append(draftBadge()); d.append(bx); }
   d.append(el("div", "meta", [faDigits(e.date), e.date_ce && `${fa(parseInt(e.date_ce, 10))} م`, `${fa(e.narrations.length)} روایت`,
                               IDX.phases.length > 1 && meta(EPH.get(id)).title_fa].filter(Boolean).join(" · ")));
+  // What happened comes first; the scholarly notes follow, a long one folded under a line that says it is there.
+  if (e.summary_fa) d.append(el("p", null, e.summary_fa));
+  if (e.disputes_fa) {
+    const x = el("details", "disp"); x.open = e.disputes_fa.length < 200;
+    x.append(el("summary", null, "منابع در این باره اختلاف دارند"), el("div", null, e.disputes_fa)); d.append(x);
+  }
   if (e.date_note) d.append(el("div", "meta", "تاریخ: " + e.date_note));
   for (const p of e.place_ids) d.append(placeBox(p));
-  if (e.summary_fa) d.append(el("p", null, e.summary_fa));
-  if (e.disputes_fa) d.append(el("div", "disp", "اختلاف منابع: " + e.disputes_fa));
   const used = new Set();
   for (const n of e.narrations) {
     const s = A.sources[n.source_id], box = el("div", "nar"), src = el("div", "src", sourceLabel(s));
@@ -1094,13 +1236,14 @@ function showEvent(id) {
     d.append(ul);
   }
   focusPlace(e.place_ids.find(p => PLACES.has(p)));
-  if (!wide() && !quiet) d.scrollIntoView({ block: "start" });
+  if (!quiet) d.scrollIntoView({ block: "start" });
 }
 function showPlace(id) {
   const f = PLACES.get(id), d = $("detail");
   if (!f) return showNothing();
   const p = f.properties;
-  d.replaceChildren();
+  if (solo && !p.event_ids.some(inSolo)) changeSolo(null);
+  d.replaceChildren(detailActions());
   if (p.name_ar) d.append(el("div", "title-ar", p.name_ar));
   d.append(el("h3", null, p.name_fa), placeBadges(p));
   if (IDX.phases.length > 1) d.append(el("div", "meta", "دوره‌ها: " + p.phases.map(x => meta(x).title_fa).join("، ")));
@@ -1116,13 +1259,25 @@ function showPlace(id) {
     d.append(ul);
   }
   d.append(el("h2", null, `رویدادها در این مکان (${fa(p.event_ids.length)})`));
-  const ul = el("ul", "events");
-  for (const eid of p.event_ids) { const e = A.events[eid], b = el("button", null, `${e.title_fa}${e.date ? "، " + faDigits(e.date) : ""}`);
+  d.append(eventList(p.event_ids));
+  focusPlace(id);
+  if (!quiet) d.scrollIntoView({ block: "start" });
+}
+// By sourced year, then the timeline's order; events the data marks as before the hijra first, other undated ones last.
+function eventList(ids) {
+  const at = new Map(A.timeline.map((id, i) => [id, i])), ul = el("ul", "events");
+  const year = id => A.events[id].y ?? (A.events[id].date_note?.startsWith("پیش از هجرت") ? -1e4 : 1e4);
+  for (const eid of [...ids].sort((a, b) => year(a) - year(b) || (at.get(a) ?? 1e9) - (at.get(b) ?? 1e9))) { const e = A.events[eid], b = el("button", null, `${e.title_fa}${e.date ? "، " + faDigits(e.date) : ""}`);
     if (isDraft(EPH.get(eid))) b.append(dtag());
     b.onclick = () => go("event", eid); const li = el("li"); li.append(b); ul.append(li); }
-  d.append(ul);
-  focusPlace(id);
-  if (!wide() && !quiet) d.scrollIntoView({ block: "start" });
+  return ul;
+}
+function showPerson(id) {
+  const d = $("detail"), ids = Object.keys(A.events).filter(e => A.events[e].person_ids?.includes(id));
+  if (!ids.length) return showNothing();
+  changeSolo(null);
+  d.replaceChildren(detailActions(), el("h3", null, A.persons[id]), el("h2", null, `رویدادها در دوره‌های روشن (${fa(ids.length)})`), eventList(ids));
+  if (!quiet) d.scrollIntoView({ block: "start" });
 }
 function showNothing() { $("detail").replaceChildren(el("p", null, "یک منزل از فهرست، یک نقطه روی نقشه یا نام یک مکان در جست‌وجو را انتخاب کنید.")); }
 function focusPlace(id) {
@@ -1139,7 +1294,8 @@ function focusPlace(id) {
 function go(kind, id) { location.hash = `${kind}=${encodeURIComponent(id)}`; }
 function route(afterToggle) {
   const [kind, raw] = location.hash.slice(1).split("="), id = raw && decodeURIComponent(raw);
-  if (kind === "event" && !A.events[id] || kind === "place" && !PLACES.has(id)) {
+  if (kind === "event" && !A.events[id] || kind === "place" && !PLACES.has(id) || kind === "journey" && !A.journeys.some(j => j.id === id)
+      || kind === "person" && !(id in A.persons)) {
     // After the reader turned a phase off, its selection goes away; otherwise (a link, a search hit) turn it on.
     if (afterToggle) { history.replaceState(null, "", location.pathname + location.search); showTab(); showNothing(); }
     else reveal(kind, id);
@@ -1147,20 +1303,23 @@ function route(afterToggle) {
   }
   if (kind === "event") showEvent(id);
   else if (kind === "place") showPlace(id);
-  else { showTab(); showNothing(); }
+  else if (kind === "journey") showJourney(id);
+  else if (kind === "person") showPerson(id);
+  else { changeSolo(null); showTab(); showNothing(); }
 }
+const holds = (a, kind, id) => kind === "journey" ? a.journeys.some(j => j.id === id) : id in (kind === "person" ? a.persons : a.events);
 async function reveal(kind, id) {
   // Phases not shown that hold the place (from the index) or the event (fetching those phases to look).
   let want = [];
   try {
     if (kind === "place") want = IDX.phases.filter(p => !active.has(p.id) && p.places.some(r => r[0] === id)).map(p => p.id);
-    else for (const p of IDX.phases.filter(p => !active.has(p.id))) if (id in (await loadPhase(p.id)).atlas.events) { want = [p.id]; break; }
+    else for (const p of IDX.phases.filter(p => !active.has(p.id))) if (holds((await loadPhase(p.id)).atlas, kind, id)) { want = [p.id]; break; }
   } catch (err) { console.warn(err); }
   if (!want.length) { showTab(); showNothing(); return; }
   await Promise.all(want.map(loadPhase));
   want.forEach(p => active.add(p));
   rebuild();
-  (kind === "event" ? showEvent : showPlace)(id);      // not quiet: this was the reader's choice
+  ({ event: showEvent, place: showPlace, journey: showJourney, person: showPerson })[kind](id);      // not quiet: this was the reader's choice
 }
 addEventListener("hashchange", () => A && route());
 
