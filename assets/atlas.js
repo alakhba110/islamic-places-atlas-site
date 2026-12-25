@@ -2,6 +2,10 @@
 // data/<phase>/*.json, built by scripts/build_geojson.py; the drawn ground (land, rivers) by scripts/build_basemap.py.
 // If MapLibre did not load or WebGL is unavailable, search, journeys, cards and the ribbon still work:
 // `map` becomes an inert stand-in that accepts every call, and the map area shows a short note.
+// Older phones (iPhone 7 stays on iOS 15): the newer built-ins used below. No lookbehind in regular expressions:
+// before iOS 16.4 one of them stops the whole file.
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, "at", { value(i) { return this[i < 0 ? this.length + i : i]; }, configurable: true, writable: true });
+if (!Object.hasOwn) Object.hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const inert = new Proxy(function () {}, { get: (t, k) => k === "then" ? undefined : k === Symbol.toPrimitive ? () => 0 : inert,
   apply: () => inert, construct: () => inert });
 let noMap = false;
@@ -16,8 +20,16 @@ function mapUnavailable(why) {
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 // A title whose «(ع)» never starts a line, and whose «از» or «به» never ends one.
-const TIED = /((?<=^|\s)(?:(?:از|به|در|تا|و|با|بر|برای) )?[^\s()]+ \((?:ع|ص|س|عج)\)\S*|(?<=^|\s)(?:از|به|در|تا|و|با|بر|برای) [^\s()]+)/;
-const heading = (text, tag = "h3") => { const h = el(tag); h.append(...text.split(TIED).filter(Boolean).map(t => TIED.test(t) ? el("span", "nb", t) : t)); return h; };
+const TIED = /(^|\s)((?:(?:از|به|در|تا|و|با|بر|برای) )?[^\s()]+ \((?:ع|ص|س|عج)\)\S*|(?:از|به|در|تا|و|با|بر|برای) [^\s()]+)/g;
+function heading(text, tag = "h3") {
+  const h = el(tag);
+  let last = 0;
+  for (const m of text.matchAll(TIED)) { h.append(text.slice(last, m.index) + m[1], el("span", "nb", m[2])); last = m.index + m[0].length; }
+  h.append(text.slice(last));
+  return h;
+}
+const NAME = document.title;                         // set by scripts/build_public.js
+const CONTACT = document.querySelector('meta[name="atlas-mail"]')?.content || "", ISSUES = document.querySelector('meta[name="atlas-issues"]')?.content || "";
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const svg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 const icon = name => { const s = svg("svg", { class: "i", "aria-hidden": "true" }); s.append(svg("use", { href: "#i-" + name })); return s; };
@@ -59,26 +71,25 @@ const EDGE = 160, BASE_Z = 8, EXPAND_Z = 12, CLUSTER_PX = 17, LABEL_Z = 5.2;
 // Tile hosts: no API key, attribution shown in the basemap box while tiles are visible. If a host is blocked the
 // land outline stays underneath and the box says so. Each basemap is one or more raster layers drawn in order
 // (`max`: the host's deepest zoom; MapLibre over-zooms beyond it up to the map's maxZoom).
-// CARTO's dark_all was dropped on 2026-11-14: since Sep 2026 CARTO stamps "API KEY REQUIRED" on keyless tiles.
-const ESRI = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
+// Both hosts allow a free public site without an account: OpenStreetMap's own tiles (light use, visible credit, a Referer) and
+// EOX's Sentinel-2 mosaic (non-commercial). Esri's, used until 2026-12-24, ask for an account; CARTO's for a key.
+const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 const BASEMAPS = {
-  streets: { name: "خیابان", layers: [{ tiles: [ESRI("Canvas/World_Light_Gray_Base")], max: 16 },
-                                      { tiles: [ESRI("Canvas/World_Light_Gray_Reference")], max: 16 }],
-    attr: 'نقشه: <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>، HERE، Garmin، © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> و جامعه‌ی کاربران GIS' },
-  satellite: { name: "ماهواره", layers: [{ tiles: [ESRI("World_Imagery")], max: 18 }],
-    attr: 'تصویر: <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>، Maxar، Earthstar Geographics و جامعه‌ی کاربران GIS' },
+  streets: { name: "خیابان", layers: [{ tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], max: 19, paint: { "raster-saturation": -0.65, "raster-brightness-min": 0.12 } }],
+    attr: `© ${ext("https://www.openstreetmap.org/copyright", "مشارکت‌کنندگان OpenStreetMap")}` },
+  satellite: { name: "ماهواره", layers: [{ tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], max: 14 }],
+    attr: `<bdi dir="ltr">${ext("https://cloudless.eox.at", "EOxCloudless")} by ${ext("https://eox.at", "EOX IT Services GmbH")} (Contains modified Copernicus Sentinel data 2025)</bdi>` },
 };
 // P2-14d: a phase flagged `draft` in phases.json (built by scripts/build_geojson.py) is labelled on every item.
 const DRAFT = "پیش‌نویس، راستی‌آزمایی‌نشده";
-const DRAFT_WHY = "داده‌ی این دوره ادغام ماشینی برش‌های پژوهش است: هنوز بازبینی مستقل نشده و رهبر پروژه آن را تأیید نکرده است. نشان ✓ کنار روایت فقط یعنی نقل در فایل OpenITI منبع پیدا شد.";
+const DRAFT_WHY = "داده‌ی این دوره ادغام ماشینی برش‌های پژوهش است: هنوز بازبینی مستقل نشده و کسی آن را تأیید نکرده است.";
 
 // v1.0 (lead decision 2026-11-16: publication is decoupled from approval). The lead approves in site/admin/, which
-// writes data/pilot/review/approvals.json ({"narration:<id>": {approved, note, by, at}}, docs/schema.md). The site
-// reads that file from `main` at run time. Any failure (offline, blocked host, private repo, bad JSON) leaves every
-// narration «در انتظار تأیید رهبر» with no error shown: absence of a key is the honest default.
-const APPROVALS_URL = "https://raw.githubusercontent.com/alakhba110/islamic-places-atlas/main/data/pilot/review/approvals.json";
+// writes data/pilot/review/approvals.json ({"narration:<id>": {approved, note, by, at}}, docs/schema.md). That repo is
+// private, so the site reads the copy the deploy step puts beside it. Any failure leaves every narration
+// «در انتظار تأیید انسانی» with no error shown. In public the word is «انسانی», not «رهبر», which readers take for someone else.
 let APPROVALS = {};
-const PENDING_WHY = "رهبر پروژه این روایت را هنوز در پنل تأیید نکرده است. نقل و ترجمه پس از راستی‌آزمایی ماشینی منتشر شده‌اند.";
+const PENDING_WHY = "هنوز کسی این روایت را با کتاب نسنجیده و تأیید نکرده است. نقل و ترجمه با هوش مصنوعی فراهم شده و تنها بازبینی ماشینی دیده است.";
 function approvalOf(nid) {
   const a = nid && Object.prototype.hasOwnProperty.call(APPROVALS, "narration:" + nid) ? APPROVALS["narration:" + nid] : null;
   if (!a || typeof a !== "object") return { state: "pending" };
@@ -86,29 +97,21 @@ function approvalOf(nid) {
   if (a.approved === true) return { state: "ok", note, at };
   return note ? { state: "note", note, at } : { state: "pending" };
 }
-// The private repo cannot be read by a visitor's browser, so the deploy step also copies a snapshot of the
-// same file to data/approvals.json next to the site; that snapshot is the fallback (may lag the panel).
-const APPROVALS_SNAPSHOT_URL = "data/approvals.json";
+const APPROVALS_URL = "data/approvals.json";
 async function loadApprovals() {
-  for (const url of [APPROVALS_URL, APPROVALS_SNAPSHOT_URL]) {
-    try {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
-      const r = await fetch(url, { signal: ctl.signal, cache: "no-cache" }).finally(() => clearTimeout(t));
-      if (!r.ok) continue;
-      const j = await r.json();
-      if (j && typeof j === "object" && !Array.isArray(j)) { APPROVALS = j; refreshApprovals(); return; }
-    } catch (e) { /* try the next source */ }
-  }
-  console.info("approvals.json not reachable; all narrations shown as awaiting lead approval");
+  try {
+    const j = await getJSON(APPROVALS_URL);
+    if (j && typeof j === "object" && !Array.isArray(j)) { APPROVALS = j; refreshApprovals(); }
+  } catch (e) { console.info("no approvals.json; all narrations shown as awaiting human approval"); }
 }
 // The badge (and the lead's note, if any) for one narration; rebuilt in place when approvals.json arrives.
 function approvalNodes(nid) {
   const a = approvalOf(nid);
-  const b = el("span", "appr " + a.state, a.state === "ok" ? "تأییدشده" : a.state === "note" ? "یادداشت رهبر" : "در انتظار تأیید رهبر");
-  b.title = a.state === "ok" ? `رهبر پروژه این روایت را در پنل تأیید کرده است${a.at ? ` (${faDigits(a.at)})` : ""}.`
-    : a.state === "note" ? "رهبر پروژه برای این روایت اصلاحی خواسته است؛ تا اعمال آن، روایت تأییدشده نیست." : PENDING_WHY;
+  const b = el("span", "appr " + a.state, a.state === "ok" ? "تأییدشده" : a.state === "note" ? "یادداشت بازبین" : "در انتظار تأیید انسانی");
+  b.title = a.state === "ok" ? `بازبین این روایت را خوانده و تأیید کرده است${a.at ? ` (${faDigits(a.at)})` : ""}.`
+    : a.state === "note" ? "بازبین برای این روایت اصلاحی خواسته است؛ تا اعمال آن، روایت تأییدشده نیست." : PENDING_WHY;
   const out = [b];
-  if (a.note) { const n = el("div", "lnote"); n.append(el("b", null, "یادداشت رهبر: "), document.createTextNode(a.note)); out.push(n); }
+  if (a.note) { const n = el("div", "lnote"); n.append(el("b", null, "یادداشت بازبین: "), document.createTextNode(a.note)); out.push(n); }
   return out;
 }
 function refreshApprovals() {
@@ -145,7 +148,7 @@ const startZoom = () => !wide() ? 3 : innerWidth < 1200 ? 2.7 : innerWidth < 170
 const START = () => ({ center: [44, 28], zoom: startZoom() });
 function padding() {
   const top = VIEW.bar, tl = VIEW.tl, intro = !$("intro").hidden, open = !card.hidden;
-  if (!wide()) return { top, left: 0, right: 0, bottom: open ? (card.classList.contains("brief") ? card.offsetHeight : Math.round(innerHeight * 0.52)) : intro ? tl + $("intro").offsetHeight : tl };
+  if (!wide()) return { top, left: 0, right: 0, bottom: open ? (card.classList.contains("brief") ? card.offsetHeight : Math.round(innerHeight * ($("detail").querySelector(".narrs") ? 0.6 : 0.52))) : intro ? tl + $("intro").offsetHeight : tl };
   const pair = 2 * (innerWidth - CARD_W() - 26 - Math.min(80, innerWidth * .04)) - innerWidth;
   return { top, bottom: tl, left: open && anchor ? Math.max(0, prefer === "left" ? -pair : pair) : 0, right: intro ? Math.max(0, 2 * ($("intro").offsetWidth + 24 + 490 * 2 ** (startZoom() - 2.95)) - innerWidth) : !open ? 0 : anchor ? Math.max(0, prefer === "left" ? pair : -pair) : CARD_W() + 26 };
 }
@@ -300,7 +303,7 @@ function tintJourneys(list) {
 function countLine() {
   const narr = Object.values(A.events).flatMap(e => e.narrations);
   const ok = narr.filter(n => approvalOf(n.id).state === "ok").length;
-  $("draft").replaceChildren(el("span", null, `${fa(narr.filter(n => n.verified).length)} از ${fa(narr.length)} روایت راستی‌آزمایی ماشینی شده`), " ", el("span", null, `تأیید\u00a0رهبر:\u00a0${ok ? `${fa(ok)}\u00a0از\u00a0${fa(narr.length)}` : "هنوز\u00a0هیچ"}`));
+  $("draft").replaceChildren(el("span", null, "گردآوری و ترجمه با هوش مصنوعی"), " ", el("span", null, `تأیید\u00a0انسانی:\u00a0${ok ? `${fa(ok)}\u00a0از\u00a0${fa(narr.length)}` : "هنوز\u00a0هیچ"}`));
 }
 
 function renderPhases() {
@@ -603,7 +606,7 @@ function addBasemaps() {
     map.addLayer({ id: lid, type: "raster", source: lid, minzoom: BASE_Z,
       layout: { visibility: id === basemap ? "visible" : "none" },
       paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], BASE_Z, 0, BASE_Z + 1.5, id === "satellite" ? 0.9 : 1],
-               "raster-fade-duration": reduced ? 0 : 300 } });
+               "raster-fade-duration": reduced ? 0 : 300, ...l.paint } });
   });
   const box = el("div", "maplibregl-ctrl basemap"), seg = el("div", "seg"), attr = el("div", "attr"), note = el("div", "note");
   box.setAttribute("role", "group"); box.setAttribute("aria-label", "نقشه‌ی زمینه در بزرگ‌نمایی زیاد");
@@ -980,7 +983,7 @@ const briefTime = text => Math.max(4500, 2200 + text.split(/\s+/).length * 230) 
 const speedButton = () => { const f = button(TL.fast ? "پخش آرام" : "پخش تند", () => { TL.fast = !TL.fast; f.lastChild.textContent = TL.fast ? "پخش آرام" : "پخش تند"; }); return f; };
 // The short card of the time ribbon: what happened, in the first sentence or two of the event's plain text.
 function brief(id, moving) {
-  const e = A.events[id], parts = (e.plain_fa || e.summary_fa || "").split(/(?<=[.؟!])\s+/), text = parts[1] && parts[0].length + parts[1].length < 220 ? parts[0] + " " + parts[1] : parts[0];
+  const e = A.events[id], parts = (e.plain_fa || e.summary_fa || "").replace(/([.؟!])\s+/g, "$1\0").split("\0"), text = parts[1] && parts[0].length + parts[1].length < 220 ? parts[0] + " " + parts[1] : parts[0];
   const acts = el("div", "acts"), place = A.places[e.place_ids[0]]?.name_fa;
   acts.append(button("شرح کامل و منابع", () => { stop(); go("event", id); }));
   if (moving) acts.append(speedButton());
@@ -1038,10 +1041,11 @@ const card = $("card");
 let prefer = null;                     // in a journey: the side away from the road ahead
 let anchor = null, cardSide = null, cardSize = { w: 408, h: 300 }, side = null;
 new ResizeObserver(() => { cardSize = { w: card.offsetWidth, h: card.offsetHeight }; placeCard(); }).observe(card);
-addEventListener("resize", () => { side = null; placeCard(); });
+addEventListener("resize", () => { side = null; if (!wide() && card.classList.contains("wide")) widen(false); placeCard(); });
 map.on("move", () => placeCard());
 
 function openCard(placeId, short) {
+  if (!$("detail").querySelector(".pcols")) $("detail").classList.remove("twopane");
   const was = card.hidden;
   card.classList.toggle("brief", !!short);
   if (!short && !solo) prefer = null;
@@ -1049,13 +1053,14 @@ function openCard(placeId, short) {
   anchor = placeId && PLACES.has(placeId) ? placeId : null;
   card.hidden = false; document.body.classList.add("has-card");
   $("detail").scrollTop = 0;
+  const h = $("detail").querySelector("h3"); document.title = h ? `${h.textContent}؛ ${NAME}` : NAME;      // for tabs, history and shared links
   if (was) { side = null; card.classList.remove("full"); }
   cardSize = { w: card.offsetWidth, h: card.offsetHeight };
   placeCard();
 }
 function closeCard() {
   widen(false);
-  card.hidden = true; anchor = null; cardSide = null; setPerson(null); currentPlace = null; trail.length = 0;
+  card.hidden = true; document.title = NAME; anchor = null; cardSide = null; setPerson(null); currentPlace = null; trail.length = 0;
   document.body.classList.remove("has-card", "card-left");
   stop();
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -1085,6 +1090,7 @@ function widen(yes) {
   const b = $("widen"), t = yes ? "بازگشت کنار نقشه" : "خواندن در صفحه‌ی پهن";
   b.querySelector("use").setAttribute("href", yes ? "#i-narrow" : "#i-wide"); b.title = t; b.setAttribute("aria-label", t);
   if (yes) stop();
+  if (!card.hidden && currentPlace && location.hash.startsWith("#place=") && $("detail").querySelector(".narrs")) drawPlace(currentPlace);
   if (!card.hidden) placeCard();
 }
 $("widen").onclick = () => widen(!card.classList.contains("wide"));
@@ -1198,6 +1204,7 @@ function sketch(id, legs) {
   return s;
 }
 function renderJourneys() {
+  if (!A) return;                   // the panel already says they are on their way
   const all = IDX.phases.filter(p => PH.has(p.id)).flatMap(p => PH.get(p.id).atlas.journeys.map(j => ({ ...j, phase: p.id })));
   $("tabs").replaceChildren(...ERAS.map(era => {
     const js = all.filter(j => era.phases.includes(j.phase));
@@ -1293,7 +1300,7 @@ function renderLegend() {
     row("sw-more", "حلقه دور نقطه: چند مکان در همین نقطه است؛ با نزدیک شدن از هم جدا می‌شوند."),
     row("sw-name", "نام‌های کم‌رنگ روی زمین: سرزمین‌ها به نام کهن (الثریا)، بی مرز؛ نام دریاها امروزی است."),
     row("sw-nocoord", "نشانه‌ی توخالی: جای دقیق در شهر ثبت نشده است؛ جای خود نشانه معنایی ندارد."),
-    row("sw-appr", "کنار هر روایت: وضعیت تأیید رهبر پروژه."));
+    row("sw-appr", "کنار هر روایت نوشته شده است که انسانی آن را تأیید کرده است یا نه."));
 }
 {
   const h = (t, ...ps) => [el("h3", null, t), ...ps.map(p => el("p", null, p))], box = $("method");
@@ -1305,17 +1312,23 @@ function renderLegend() {
     ["نقل در متن منبع یافت شد", "برنامه عبارت عربی را در نسخه‌ی دیجیتال همان کتاب پیدا کرده است. این همان «راستی‌آزمایی ماشینی» است و درستی خودِ خبر را ثابت نمی‌کند."],
     ["درجه‌ی ۱", "کتاب کهن، تا نزدیک سقوط بغداد (۶۵۶ق)."],
     ["درجه‌ی ۲", "کتابی که پس از آن نوشته شده و بیشتر از کتاب‌های پیش از خود نقل می‌کند."],
-    ["تأیید رهبر", "رهبر پروژه‌ی این اطلس روایت‌ها را در پایان کار یک‌به‌یک بررسی می‌کند. تا آن زمان کنار هر روایت نوشته شده است «در انتظار تأیید رهبر»."]]) {
+    ["تأیید انسانی", "یعنی کسی روایت را با کتاب سنجیده و پذیرفته است. تا آن زمان کنار روایت نوشته شده است «در انتظار تأیید انسانی»."]]) {
     const li = el("li"); li.append(el("b", null, t + ": "), x); how.append(li);
   }
   const gaps = el("p", null, "جای دقیق بسیاری از بناهای درون شهرها (مساجد، خانه‌ها و قبرهای کوفه، مدینه، مکه و…) ثبت نشده است. نقشه برای آن‌ها جای حدودی یا مختصات شهرشان را نشان می‌دهد و همین را کنارشان می‌نویسد."),
     count = el("p"), books = el("div");
   gaps.id = "gaps"; books.id = "books"; count.id = "counts";
+  const link = (text, href) => { const x = el("a", null, text); x.href = href; x.target = "_blank"; x.rel = "noopener"; return x; };
+  const texts = el("p"), made = el("p", null, "گردآوری روایت‌ها، ترجمه‌ی فارسی و نوشتن شرح‌ها با هوش مصنوعی انجام شده است. هر نقل از متن خود کتاب برداشته شده و نشانی دارد، ولی ترجمه یا برداشت ممکن است خطا داشته باشد. پس این اطلس را راهی به سوی منابع بدانید، نه جای آن‌ها، و پیش از نقل به خود کتاب نگاه کنید.");
+  made.id = "made";
+  texts.append("متن عربی کتاب‌ها از پیکره‌ی ", link("OpenITI", "https://doi.org/10.5281/zenodo.17767721"), " است (پروانه‌ی CC BY-NC-SA 4.0، برای کار غیرتجاری).");
   box.append(...h("چه می‌بینید", "مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق. هر رویداد با چند جمله‌ی ساده آغاز می‌شود و زیر آن متن عربی منبع، ترجمه‌ی فارسی خودمان و نشانی جلد و صفحه آمده است. محور کار منابع شیعی است و روایت‌های اهل‌سنت با همین نام در کنارشان آمده است."),
-    count, el("h3", null, "نشانه‌های کنار هر روایت"), how,
+    count, el("h3", null, "چگونه ساخته شده است"), made, el("h3", null, "نشانه‌های کنار هر روایت"), how,
     ...h("اگر منابع هم‌سخن نباشند", "روایت‌های ناهم‌سخن در هم آمیخته نمی‌شوند. هر کدام با نام کتاب خود می‌آید و اختلافشان زیر همان رویداد نوشته شده است."),
     el("h3", null, "چه کم است"), gaps, el("h3", null, "کتاب‌ها"), books,
-    el("h3", null, "منابع نقشه"), src);
+    el("h3", null, "اگر نادرستی دیدید"), reportBox(),
+    el("h3", null, "منابع متن و نقشه"), texts, src,
+    ...h("رایگان و بی ردیابی", "این اطلس کاری غیرتجاری است: رایگان، بی ثبت‌نام و بی تبلیغ. سایت کوکی نمی‌گذارد و آمار بازدیدکننده جمع نمی‌کند. تنها هنگام نزدیک شدن به شهرها، نقشه‌ی زمینه از سرویسی بیرونی می‌آید که نامش پای نقشه نوشته شده است."));
 }
 // The list of books and the counts (data/sources.json) are fetched when the reader first opens the box.
 let booksAsked = false;
@@ -1365,23 +1378,90 @@ function whereBox(id) {
   box.append(button(p.name_fa, () => dig("place", id), "pl"), ar, placeBadges(p));
   return box;
 }
-function sourceLabel(s) {
-  return s ? `${s.title_fa}، ${s.author}${s.author_death_hijri ? ` (د. ${fa(s.author_death_hijri)}ق)` : ""}` : "منبع ناشناخته";
+// A reader's correction: a ready text that names the event and its link. The address comes from data/site-name.json.
+function reportBox(what) {
+  const box = el("div", "report"), acts = el("div", "acts");
+  const text = () => (what ? `${what}\n${location.href}\n\n` : "") + "چه چیزی نادرست یا ناقص است:\n\n\nنشانی کتاب و صفحه، اگر می‌دانید:\n";
+  const subject = what ? `نادرستی در «${what}»` : `درباره‌ی «${NAME}»`;
+  const out = (label, href) => { const a = el("a", "btn", label); a.target = "_blank"; a.rel = "noopener"; a.href = "#"; a.onclick = () => { a.href = href(); }; return a; };
+  box.append(el("p", null, "بنویسید چه چیزی نادرست یا ناقص است؛ نشانی کتاب و صفحه بررسی را آسان می‌کند."));
+  if (CONTACT) acts.append(out("نوشتن ایمیل", () => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text())}`));
+  if (ISSUES) acts.append(out("نوشتن در GitHub", () => `${ISSUES}?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(text())}`));
+  box.append(acts);
+  if (ISSUES) box.append(el("p", "sub", "GitHub حساب رایگان می‌خواهد و نوشته‌ی شما آن‌جا برای همه دیده می‌شود."));
+  return box;
 }
+// One narration and its source: whose book, where in it, which edition, and what has been checked.
+const bookPage = n => n.locator.split("(")[0].trim();
+const editionOf = n => (n.locator.match(/\((.*)\)\s*$/s)?.[1] || "").replace(/؛ صفحه بر پایه‌ی نشانگر صفحه‌ی متن OpenITI/, "").trim();
+const schoolOf = n => `منبع ${PERSP[n.perspective] || n.perspective}`;
 function narration(n, draft) {
-  const s = A.sources[n.source_id], box = el("div", "nar"), src = el("div", "src", sourceLabel(s)), marks = el("div", "marks");
+  const s = A.sources[n.source_id], box = el("div", "nar"), src = el("div", "src"), marks = el("div", "marks"), ed = editionOf(n);
   if (n.id) box.dataset.nid = n.id;
-  src.append(el("span", null, ` · ${n.locator.split("(")[0].trim()} · منبع ${PERSP[n.perspective] || n.perspective}`));
-  if (draft) src.append(dtag());
+  src.append(el("b", null, s ? s.title_fa : "منبع ناشناخته"), el("span", "loc", bookPage(n)));
+  const by = el("div", "by", s ? `${s.author}${s.author_death_hijri ? `، درگذشته‌ی ${fa(s.author_death_hijri)}ق` : ""}` : "");
+  by.append(el("span", "school", schoolOf(n)));
+  if (draft) by.append(dtag());
+  src.append(by);
   box.append(src);
-  if (n.text_ar) { const q = el("span", "text", n.text_ar); q.lang = "ar"; box.append(q); }
+  if (n.text_ar) { const q = el("blockquote", "text", n.text_ar); q.lang = "ar"; box.append(q); }
   if (n.translation_fa) box.append(el("div", "fa", n.translation_fa));
   const [ab, note] = approvalNodes(n.id);
+  if (ed) marks.append(el("span", "ed", ed));
   marks.append(el("span", n.verified ? "vok" : "vno", n.verified ? "نقل در متن منبع یافت شد" : "هنوز راستی‌آزمایی نشده"), el("span", null, `درجه‌ی ${fa(n.tier)}`));
-  if (n.url) { const a = el("a", null, "متن منبع"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; marks.append(a); }
+  if (n.url) { const a = el("a", null, "متن کامل کتاب"); a.title = "پرونده‌ی خام و بزرگ در پیکره‌ی OpenITI"; a.href = n.url; a.target = "_blank"; a.rel = "noopener"; marks.append(a); }
   marks.append(ab);
   if (note) src.after(note);
   box.append(marks);
+  return box;
+}
+// A text cut to a few lines keeps its button only if something was really cut.
+const clamped = (t, b) => requestAnimationFrame(() => { if (t.scrollHeight <= t.clientHeight + 4) { t.classList.remove("short"); b.remove(); } });
+// Beside the map a long Arabic text is cut, so that its translation is in sight too.
+function shortArabic(box) {
+  const q = box.querySelector(".text"), b = el("button", "more-desc more-ar", "ادامه‌ی متن عربی");
+  if (!q) return box;
+  b.type = "button"; b.onclick = () => { q.classList.remove("short"); b.remove(); };
+  q.classList.add("short"); q.after(b); clamped(q, b);
+  return box;
+}
+const countOf = (n, what) => `${n === 1 ? "یک" : fa(n)} ${what}`;
+// The narrations of one event, one at a time: a tab for each book, the text, and a way on to the next book.
+function witnesses(id) {
+  const list = A.events[id].narrations, draft = isDraft(EPH.get(id)), box = el("div", "wit"), page = el("div", "leaf");
+  if (list.length < 2) { box.append(...list.map(n => shortArabic(narration(n, draft)))); return box; }
+  const tabs = el("div", "books-row"), foot = el("div", "turn"), count = el("span", "sub");
+  tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "کتاب‌هایی که این رویداد را آورده‌اند");
+  page.setAttribute("role", "tabpanel"); page.id = "leaf";
+  const pick = (k, focus) => {
+    READ.leaf.set(id, k);
+    [...tabs.children].forEach((t, i) => { t.setAttribute("aria-selected", String(i === k)); t.tabIndex = i === k ? 0 : -1; });
+    const t = tabs.children[k];
+    page.setAttribute("aria-labelledby", t.id);
+    page.replaceChildren(shortArabic(narration(list[k], draft)));
+    count.textContent = `روایت ${fa(k + 1)} از ${fa(list.length)}`;
+    prev.disabled = k === 0; next.disabled = k === list.length - 1;
+    if (tabs.isConnected) tabs.scrollTo({ left: t.offsetLeft - (tabs.clientWidth - t.offsetWidth) / 2, behavior: reduced ? "auto" : "smooth" });
+    if (focus) t.focus({ preventScroll: true });
+  };
+  const cur = () => READ.leaf.get(id) || 0;
+  list.forEach((n, i) => {
+    const t = el("button"), s = A.sources[n.source_id];
+    t.type = "button"; t.id = "wit-" + i; t.setAttribute("role", "tab"); t.setAttribute("aria-controls", "leaf");
+    t.append(el("b", null, s ? s.title_fa.split(/[(،]/)[0].trim() : "منبع ناشناخته"), el("small", null, bookPage(n)));
+    t.onclick = () => pick(i);
+    tabs.append(t);
+  });
+  tabs.onkeydown = e => {
+    const k = { ArrowLeft: cur() + 1, ArrowRight: cur() - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (k == null) return;
+    e.preventDefault(); if (list[k]) pick(k, true);
+  };
+  const turn = d => { pick(cur() + d); const top = tabs.getBoundingClientRect().top - $("detail").getBoundingClientRect().top; if (top < 0) $("detail").scrollTop += top - 8; };
+  const prev = button("پیشین", () => turn(-1), "btn"), next = button("روایت بعدی", () => turn(1), "btn");
+  foot.append(next, prev, count);
+  box.append(tabs, page, foot);
+  pick(Math.min(cur(), list.length - 1));
   return box;
 }
 
@@ -1391,7 +1471,7 @@ function showEvent(id, fromPlayer) {
   if (!inSolo(id)) changeSolo(null);
   if (solo) setStep(TL.idx.get(id));
   else if (TL.step < TL.n && !TL.timer) setStep(TL.idx.has(id) ? TL.idx.get(id) : TL.n);
-  const story = el("div"), proof = el("div"), cols = el("div", "cols"), draft = isDraft(EPH.get(id));
+  const story = el("div", "story"), proof = el("div", "proof"), more = el("div", "more"), cols = el("div", "cols"), draft = isDraft(EPH.get(id));
   const j = journey(solo) || A.journeys.find(j => j.ids.includes(id));
   story.append(heading(e.title_fa), el("p", "meta", [faDigits(e.date), e.date_ce && `${fa(parseInt(e.date_ce, 10))} م`, !solo && sname(meta(EPH.get(id)))].filter(Boolean).join(" · ")));
   if (draft) { const bx = el("div", "badges"); bx.append(draftBadge()); story.append(bx); }
@@ -1412,15 +1492,16 @@ function showEvent(id, fromPlayer) {
   if (e.plain_fa && e.summary_fa) story.append(fold("شرح کامل‌تر با نام منابع", e.summary_fa, "full"));
   if (e.disputes_fa) { const x = fold(e.plain_fa ? "نکته‌ها و اختلاف منابع" : "منابع در این باره اختلاف دارند", e.disputes_fa, "disp"); x.open = !e.plain_fa && e.disputes_fa.length < 200; story.append(x); }
   if (e.date_note) story.append(fold("تاریخ این رویداد از کجا آمده است", e.date_note, "datenote"));
-  for (const p of e.place_ids) story.append(whereBox(p));
+  for (const p of e.place_ids) more.append(whereBox(p));
   const who = (e.person_ids || []).filter(p => A.persons[p]);
   if (who.length) {
     const c = el("div", "chips");
     c.append(...who.map(p => button(A.persons[p], () => dig("person", p), "")));
-    story.append(el("h4", null, "کسانی که در این رویدادند"), c);
+    more.append(el("h4", null, "کسانی که در این رویدادند"), c);
   }
   proof.append(el("h4", null, `متن منابع (${fa(e.narrations.length)} روایت)`), ...e.narrations.map(n => narration(n, draft)));
-  cols.append(story, proof); d.replaceChildren(cols);
+  more.append(fold("نادرستی یا کاستی دیدید؟", reportBox(e.title_fa), "wrong"));
+  cols.append(story, proof, more); d.replaceChildren(cols);
   const p = at(id);
   if (solo && p) {
     const end = j.ids.map(at).filter(Boolean).at(-1), d = PLACES.get(end).geometry.coordinates[0] - PLACES.get(p).geometry.coordinates[0];
@@ -1434,21 +1515,108 @@ function showPlace(id) {
   const p = f.properties;
   if (solo) changeSolo(null);
   if (TL.step < TL.n && !p.event_ids.some(timeOk)) setStep(TL.n);
-  d.replaceChildren(el("h3", null, p.name_fa));
-  if (p.name_ar && p.name_ar !== p.name_fa) { const a = el("div", "title-ar", p.name_ar); a.lang = "ar"; d.append(a); }
-  d.append(placeBadges(p));
-  if (p.description_fa) d.append(el("p", "desc", p.description_fa));
-  if (KEY.has(id) && zoomOnFocus == null && map.getZoom() < EXPAND_Z && (markers.get(id)?.group.length || 0) > 1) { const acts = el("div", "acts"); acts.append(button("دیدن درون شهر روی نقشه", () => insideCity(id))); d.append(acts); }
-  d.append(el("h4", null, `رویدادها در این مکان (${fa(p.event_ids.length)})`), eventsByEra(p.event_ids));
+  currentPlace = id;
+  drawPlace(id);
+  const kept = READ.event.has(id);
+  openCard(id); if (kept && !card.classList.contains("wide")) $("detail").scrollTop = Math.max(0, ($("detail").querySelector("li.on")?.offsetTop || 0) - 6); showBack(); focusPlace(id);
+}
+// A place opens on its narrations. Beside the map one event is unfolded at a time, one book at a time; in wide reading the
+// events stand in a column of their own and every narration of the chosen one is laid out beside it.
+const READ = { event: new Map(), leaf: new Map(), era: new Map() };      // where the reader was, for the way back
+function drawPlace(id) {
+  const p = PLACES.get(id).properties, d = $("detail"), isWide = card.classList.contains("wide");
+  const head = el("div", "phead"), title = el("div", "ptitle"), body = el("div", "narrs"), rows = byTime(p.event_ids);
+  title.append(el("h3", null, p.name_fa));
+  const marks = placeBadges(p);
+  if (p.name_ar && p.name_ar !== p.name_fa) { const a = el("span", "title-ar", p.name_ar); a.lang = "ar"; marks.prepend(a); }
+  head.append(title, marks);
+  $("cardname").textContent = p.name_fa;           // beside the map the name stands in the card's head and stays while the text scrolls
+  if (p.description_fa) {
+    const t = el("p", "desc", p.description_fa), b = el("button", "more-desc", "ادامه");
+    b.type = "button"; b.onclick = () => { t.classList.remove("short"); b.remove(); };
+    const box = el("div", "descbox"); box.append(t); head.append(box);
+    if (!isWide && rows.length) { t.classList.add("short"); box.append(b); clamped(t, b); }
+  }
+  // What else is known of the place itself comes after its narrations.
+  const after = el("div", "pafter");
   const others = (markers.get(id)?.group || []).filter(g => g.id !== id);
+  if (KEY.has(id) && zoomOnFocus == null && map.getZoom() < EXPAND_Z && others.length) after.append(button("دیدن درون شهر روی نقشه", () => { widen(false); insideCity(id); }));
   if (others.length) {
     const ul = el("ul", "events places"), box = el("div");
     for (const g of others) { const li = el("li"); li.append(button(g.name_fa, () => dig("place", g.id), "")); ul.append(li); }
     box.append(ul, el("p", "sub", "جای دقیق هر یک هنوز ثبت نشده است، پس روی نقشه با نشانه‌ی توخالی کنار همین نقطه چیده می‌شوند؛ جای خود نشانه معنایی ندارد."));
-    d.append(fold(markers.get(id)?.anchor ? `مکان‌های درون ${p.name_fa} (${fa(others.length)})` : `مکان‌های هم‌جا روی نقشه (${fa(others.length)})`, box, "inside"));
+    after.append(fold(markers.get(id)?.anchor ? `مکان‌های درون ${p.name_fa} (${fa(others.length)})` : `مکان‌های هم‌جا روی نقشه (${fa(others.length)})`, box, "inside"));
   }
-  if (p.coord_basis) d.append(fold("جای این مکان از کجا آمده است", p.coord_basis, "basis"));
-  openCard(id); showBack(); focusPlace(id);
+  if (p.coord_basis) after.append(fold("جای این مکان از کجا آمده است", p.coord_basis, "basis"));
+  after.append(fold("نادرستی یا کاستی دیدید؟", reportBox(p.name_fa), "wrong"));
+
+  const all = rows.flatMap(e => A.events[e].narrations), books = new Set(all.map(n => n.source_id)).size;
+  const sum = el("h4", "count", countOf(all.length, "روایت"));
+  sum.append(el("small", null, `${rows.length > 1 ? `در ${fa(rows.length)} رویداد، ` : ""}از ${countOf(books, "کتاب")}`));
+  const eras = ERAS.filter(era => rows.some(e => eraOf(EPH.get(e)) === era)), split = rows.length > 10 && eras.length > 1;
+  const pills = el("div", "erapick"), list = el("ol", "evs"), page = el("div", "opened");
+  const kept = READ.event.get(id), start = rows.includes(kept) ? kept : null;
+  let era = split ? (start ? eraOf(EPH.get(start)) : eras.find(x => x.id === READ.era.get(id)) || eras[0]) : null;
+  if (rows.length) body.append(sum);
+  if (split) {
+    pills.setAttribute("role", "group"); pills.setAttribute("aria-label", "دوره‌ها در این مکان");
+    for (const x of eras) {
+      const b = button(x.short, () => { era = x; READ.era.set(id, x.id); READ.event.delete(id); fill(); }, "");
+      b.dataset.era = x.id; b.style.setProperty("--jc", x.color); const mine = rows.filter(e => eraOf(EPH.get(e)) === x);
+      b.append(el("small", null, fa(mine.reduce((n, e) => n + A.events[e].narrations.length, 0))));
+      b.setAttribute("aria-label", `${x.name}، ${b.lastChild.textContent} روایت در ${fa(mine.length)} رویداد`);
+      pills.append(b);
+    }
+    body.append(pills);
+  }
+  body.append(list);
+
+  const whole = e => button("شرح کامل این رویداد", () => dig("event", e), "whole");
+  const unfold = (li, e) => {
+    const box = el("div", "unf");
+    box.id = "unf"; box.append(witnesses(e), whole(e)); li.append(box);
+  };
+  const lay = e => {                      // wide reading: the chosen event's whole set
+    const x = A.events[e], draft = isDraft(EPH.get(e));
+    page.replaceChildren(heading(x.title_fa, "h4"), el("p", "meta", [faDigits(x.date), countOf(x.narrations.length, "روایت")].filter(Boolean).join(" · ")));
+    if (x.plain_fa || x.summary_fa) page.append(el("p", "plain", x.plain_fa || x.summary_fa));
+    page.append(whole(e), ...x.narrations.map(n => narration(n, draft)));
+    page.scrollTop = 0;
+  };
+  const choose = (li, e, byHand) => {
+    const was = list.querySelector("li.on"), same = was === li;
+    if (isWide && same) return;
+    if (was) { was.classList.remove("on"); was.querySelector(".unf")?.remove(); was.firstChild.setAttribute(isWide ? "aria-current" : "aria-expanded", "false"); }
+    if (same) { READ.event.delete(id); return; }
+    li.classList.add("on"); li.firstChild.setAttribute(isWide ? "aria-current" : "aria-expanded", "true");
+    if (byHand) READ.event.set(id, e);
+    if (isWide) lay(e);
+    else { unfold(li, e); if (byHand) { const top = li.getBoundingClientRect().top - d.getBoundingClientRect().top; d.scrollBy({ top: top - 6, behavior: reduced ? "auto" : "smooth" }); } }
+  };
+  function fill() {
+    for (const b of pills.children) b.setAttribute("aria-pressed", String(b.dataset.era === era?.id));
+    list.replaceChildren();
+    const mine = era ? rows.filter(e => eraOf(EPH.get(e)) === era) : rows;
+    for (const e of mine) {
+      const x = A.events[e], li = el("li"), b = button(x.title_fa, () => choose(li, e, true), "ev");
+      b.dataset.id = e; b.setAttribute(isWide ? "aria-current" : "aria-expanded", "false");
+      if (isDraft(EPH.get(e))) b.firstChild.append(dtag());
+      b.append(el("span", "sub", [x.y != null ? yearText(x.y) : "", rows.length > 1 && countOf(x.narrations.length, "روایت")].filter(Boolean).join(" · ")));
+      li.append(b); list.append(li);
+    }
+    const first = mine.includes(READ.event.get(id)) ? READ.event.get(id) : mine[0];
+    if (first) choose(list.children[mine.indexOf(first)], first);
+  }
+  fill();
+  if (isWide) {
+    const cols = el("div", "cols pcols"), side = el("div", "pside scroll");
+    page.classList.add("scroll"); page.tabIndex = 0; page.setAttribute("aria-label", "روایات رویداد"); page.setAttribute("role", "region");
+    side.append(head, body, after); cols.append(side, page); d.replaceChildren(cols);
+    list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  } else {
+    d.replaceChildren(head, body, after);
+  }
+  d.classList.toggle("twopane", isWide);
 }
 // By sourced year, then the timeline's order; events the data marks as before the hijra first, other undated ones last.
 function byTime(ids) {
@@ -1508,7 +1676,7 @@ function focusPlace(id) {
 }
 
 // Linkable state: #event=, #place=, #journey=, #person=<id>. A link into a phase that is not shown turns that phase on.
-function go(kind, id) { const h = `#${kind}=${encodeURIComponent(id)}`; if (location.hash === h) route(); else location.hash = h; }
+function go(kind, id) { if (!A) waiting(); const h = `#${kind}=${encodeURIComponent(id)}`; if (location.hash === h) route(); else location.hash = h; }
 const open = go;
 function target() {
   const [kind, raw] = location.hash.slice(1).split("=");       // «&…» or «?fbclid=…» may be stuck to a shared link
@@ -1558,7 +1726,9 @@ async function reveal(kind, id) {
   ({ event: showEvent, place: showPlace, journey: showJourney, person: showPerson })[kind](id);      // not quiet: this was the reader's choice
 }
 addEventListener("hashchange", () => A && route());
-if (location.hash) showIntro(false); else if (!noMap) camera(START(), 0);
+// On a slow line the texts take a while: a shared link, or a tap before they arrive, says so and opens when they do.
+function waiting() { $("detail").replaceChildren(el("p", "plain loading", "نقشه و متن‌ها در راه است…")); openCard(null, true); }
+if (location.hash) A ? showIntro(false) : waiting(); else if (!noMap) camera(START(), 0);
 { // the results list closes when the reader leaves it or picks something
   const box = document.querySelector(".search"), shut = () => $("hits").replaceChildren();
   $("hits").addEventListener("click", e => { if (e.target.closest("button")) { shut(); $("q").value = ""; closeSheets(); widen(false); if (!wide()) document.activeElement.blur(); } });

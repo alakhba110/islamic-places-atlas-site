@@ -1,9 +1,13 @@
-# Islamic places atlas — site
+# تاریخ اسلام، منزل به منزل
 
-Static pages only; no project data lives here. Source of truth: the private repo `alakhba110/islamic-places-atlas` (`site/`, copied here as is).
+نقشه‌ی تعاملی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق، با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.
 
-- `/` — site v0: globe with the pilot journeys, timeline and narrations (`data/` built by `scripts/build_geojson.py`; place and road data: al-Thurayya Gazetteer, CC BY 4.0; MapLibre GL JS and topojson-client served from `quickwin/vendor/` with their licences)
-- `/quickwin/` — the earlier quick-win preview
-- `/admin/` — lead approval panel; reads the private repo with the lead's own GitHub token and writes only `data/pilot/review/approvals.json`
+**دیدن اطلس:** https://alakhba110.github.io/islamic-places-atlas-site/
 
-Live: https://alakhba110.github.io/islamic-places-atlas-site/ (panel: /admin/)
+- کاری غیرتجاری است: رایگان، بی ثبت‌نام و بی تبلیغ.
+- گردآوری و ترجمه با هوش مصنوعی انجام شده و تأیید انسانی روایت‌ها هنوز آغاز نشده است.
+- نادرستی یا کاستی دیدید؟ [این‌جا بنویسید](../../issues/new)؛ نشانی کتاب و صفحه بررسی را آسان می‌کند.
+
+منابع: متن کتاب‌ها از [OpenITI](https://doi.org/10.5281/zenodo.17767721) (CC BY-NC-SA 4.0)؛ شهرها و راه‌های کهن از [al-Thurayya](https://althurayya.github.io/) (CC BY 4.0)؛ خشکی و رودها از Natural Earth؛ نقشه‌ی خیابان از [OpenStreetMap](https://www.openstreetmap.org/copyright)؛ تصویر ماهواره از [EOxCloudless](https://cloudless.eox.at) (CC BY-NC-SA 4.0)؛ نقشه با MapLibre GL JS؛ قلم‌های Vazirmatn، Markazi Text و Amiri (OFL).
+
+این مخزن رونوشت خودکار سایت است؛ تغییر مستقیم در آن با انتشار بعدی از میان می‌رود.

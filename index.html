@@ -4,8 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d3a56">
+<!-- name: written by scripts/build_public.js from data/site-name.json -->
 <meta name="description" content="نقشه‌ی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق، با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.">
-<title>اطلس اماکن تاریخ اسلام</title>
+<title>تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق</title>
+<link rel="canonical" href="https://alakhba110.github.io/islamic-places-atlas-site/">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/180.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="تاریخ اسلام، منزل به منزل">
+<meta property="og:title" content="تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق">
+<meta property="og:description" content="نقشه‌ی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق، با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.">
+<meta property="og:url" content="https://alakhba110.github.io/islamic-places-atlas-site/">
+<meta property="og:image" content="https://alakhba110.github.io/islamic-places-atlas-site/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="atlas-mail" content="">
+<meta name="atlas-issues" content="https://github.com/alakhba110/islamic-places-atlas-site/issues/new">
+<!-- /name -->
 <link rel="preload" href="assets/fonts/vazirmatn-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/markazi-text-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="quickwin/vendor/maplibre-gl-5.6.0.css">
@@ -28,7 +48,7 @@
 </svg>
 
 <header class="bar">
-  <a class="brand" href="#" id="home">اطلس اماکن تاریخ اسلام</a>
+  <a class="brand" href="#" id="home">تاریخ اسلام، منزل به منزل</a>
   <nav class="nav" aria-label="بخش‌های اطلس">
     <button type="button" id="btn-journeys" aria-expanded="false" aria-controls="journeys"><svg class="i" aria-hidden="true"><use href="#i-route"/></svg><span>سفرها</span></button>
     <button type="button" id="btn-layers" aria-expanded="false" aria-controls="layers"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span>دوره‌ها و لایه‌ها</span></button>
@@ -46,11 +66,11 @@
 
 <main>
   <section class="intro" id="intro" aria-label="آغاز">
-    <h1>اطلس اماکن تاریخ اسلام</h1>
+    <!-- title --><h1>تاریخ اسلام، منزل به منزل</h1><p class="sub-name">اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق</p><!-- /title -->
     <p class="lead">هر جا که رویدادی از تاریخ اسلام تا سال ۶۵۶ق رخ داده، روی نقشه است؛ با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.</p>
     <button class="btn main" id="start" type="button"><svg class="i" aria-hidden="true"><use href="#i-route"/></svg><span>سفر امام حسین (ع) را دنبال کنید</span></button>
     <div class="cities" id="cities"><span>یا شهری را باز کنید</span></div>
-    <p class="status"><span id="draft"></span> <button type="button" id="why">یعنی چه؟</button></p>
+    <p class="status"><span id="draft">نقشه و متن‌ها در راه است…</span> <button type="button" id="why">یعنی چه؟</button></p>
   </section>
 
   <article class="card" id="card" aria-label="شرح" hidden>
@@ -58,7 +78,7 @@
     <header id="cardhead">
       <div class="grab" aria-hidden="true"></div>
       <button type="button" class="back" id="back" hidden><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span></span></button>
-      <span class="sp"></span>
+      <span class="sp"><span id="cardname" aria-hidden="true"></span></span>
       <button type="button" class="icon" id="share" aria-label="فرستادن پیوند" title="فرستادن پیوند"><svg class="i" aria-hidden="true"><use href="#i-share"/></svg></button>
       <button type="button" class="icon" id="widen" aria-label="خواندن در صفحه‌ی پهن" title="خواندن در صفحه‌ی پهن"><svg class="i" aria-hidden="true"><use href="#i-wide"/></svg></button>
       <button type="button" class="icon" id="close" aria-label="بستن" title="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -69,7 +89,7 @@
 
   <section class="sheet scroll" id="journeys" aria-labelledby="h-journeys" hidden>
     <header><h2 id="h-journeys">سفرها</h2><p class="ends"><i></i>آغاز<i class="end"></i>پایان</p><button type="button" class="icon" data-close aria-label="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-    <div class="jgroups" id="tabs"></div>
+    <div class="jgroups" id="tabs"><p>سفرها در راه است…</p></div>
   </section>
 
   <section class="sheet scroll" id="layers" aria-labelledby="h-layers" hidden>
@@ -104,5 +124,10 @@
 <!-- Served from this site, not a CDN: a hanging CDN used to stop the whole page (task 13). Same pinned versions. -->
 <script src="quickwin/vendor/maplibre-gl-5.6.0.js"></script>
 <script src="assets/atlas.js"></script>
+<!-- An old browser that cannot read the file above would show an empty blue page. -->
+<script>
+if (typeof rebuild !== "function") document.body.insertAdjacentHTML("beforeend", '<div class="stop"><p>این مرورگر برای نمایش اطلس قدیمی است.<br>آن را به‌روز کنید یا صفحه را با مرورگر دیگری مانند Chrome یا Firefox باز کنید.</p></div>');
+</script>
+<noscript><div class="stop"><p>نمایش اطلس به JavaScript نیاز دارد. آن را در تنظیمات مرورگر روشن کنید و صفحه را دوباره باز کنید.</p></div></noscript>
 </body>
 </html>

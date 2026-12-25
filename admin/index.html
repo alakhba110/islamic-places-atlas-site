@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
 <title>پنل تأیید رهبر</title>
 <!-- External files must never block the panel: on a network where the CDN or Google Fonts hang, a
      render-blocking stylesheet or script tag left the page blank (lead's report, 2026-11-04). Both stylesheets load
@@ -219,7 +220,7 @@ async function loadQuestions() {
     const m = sec.match(/^([0-9۰-۹]+)\.\s*(.+)\n([\s\S]*)$/);
     if (!m) return null;
     const body = m[3].replace(/\n---\s*$/, "").trim();
-    return { n: latin(m[1]), title: m[2].trim(), body, done: /^\s*[-*]?\s*✅/m.test(body) };
+    return { n: latin(m[1]), title: m[2].trim(), body, done: /^\s*[-*]?\s*✅/m.test(body), byArbiter: /^\s*[-*]?\s*✅ داوری ایجنت داور/m.test(body) };
   }).filter(Boolean);
 }
 
@@ -417,11 +418,11 @@ function renderQuestion(v, c, it) {
     const t = para.replace(/\*\*/g, "").replace(/`/g, "").trim();
     if (t) c.append(el(/^پیشنهاد/.test(t) ? `<div class="tr"></div>` : /^(استدلال|تا پاسخ شما)/.test(t) ? `<p class="muted"></p>` : `<p></p>`, t));
   }
-  if (a) c.append(el(`<div class="state ${st}"></div>`, (a.approved ? "✓ موافق با پیشنهاد" : "✎ پاسخ شما: ") + (a.note && !a.approved ? a.note : a.note ? " — " + a.note : "") + (a.at ? ` (${a.at})` : "")));
-  else if (q.done) c.append(el(`<div class="state ok"></div>`, "✓ پاسخ داده و اعمال شده"));
+  if (a) c.append(el(`<div class="state ${st}"></div>`, (a.approved ? (q.byArbiter ? "✓ موافق با حکم داور" : "✓ موافق با پیشنهاد") : "✎ پاسخ شما: ") + (a.note && !a.approved ? a.note : a.note ? " — " + a.note : "") + (a.at ? ` (${a.at})` : "")));
+  else if (q.done) c.append(el(`<div class="state ok"></div>`, q.byArbiter ? "✓ ایجنت داور حکم داده و اعمال شده است؛ تأیید شخصی شما نیست. اگر نظر دیگری دارید «پاسخ دیگر» را بزنید." : "✓ پاسخ داده و اعمال شده"));
   v.append(c);
   const bar = el(`<div class="actions"></div>`);
-  const ok = el(`<button class="approve">✓ موافق با پیشنهاد<kbd>A</kbd></button>`); ok.onclick = () => decide(true);
+  const ok = el(`<button class="approve">✓ ${q.byArbiter ? "موافق با حکم داور" : "موافق با پیشنهاد"}<kbd>A</kbd></button>`); ok.onclick = () => decide(true);
   const fx = el(`<button class="fixbtn">✎ پاسخ دیگر<kbd>R</kbd></button>`); fx.onclick = openFix;
   const prev = el(`<button>قبلی<kbd>→</kbd></button>`); prev.onclick = () => step(-1);
   const next = el(`<button>بعدی<kbd>←</kbd></button>`); next.onclick = () => step(1);
