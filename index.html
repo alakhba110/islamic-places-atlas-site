@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d3a56">
+<meta name="theme-color" content="#0a2c40">
 <!-- name: written by scripts/build_public.js from data/site-name.json -->
 <meta name="description" content="نقشه‌ی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق، با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.">
-<title>تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق</title>
+<title>جغرافیای تاریخ اسلام؛ مکان‌ها، رویدادها و سفرها تا ۶۵۶ق، با متن منابع</title>
 <link rel="canonical" href="https://alakhba110.github.io/islamic-places-atlas-site/">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/icons/32.png" sizes="32x32" type="image/png">
@@ -14,20 +14,21 @@
 <link rel="manifest" href="site.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fa_IR">
-<meta property="og:site_name" content="تاریخ اسلام، منزل به منزل">
-<meta property="og:title" content="تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق">
+<meta property="og:site_name" content="جغرافیای تاریخ اسلام">
+<meta property="og:title" content="جغرافیای تاریخ اسلام؛ مکان‌ها، رویدادها و سفرها تا ۶۵۶ق، با متن منابع">
 <meta property="og:description" content="نقشه‌ی مکان‌ها، رویدادها و سفرهای تاریخ اسلام تا ۶۵۶ق، با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.">
 <meta property="og:url" content="https://alakhba110.github.io/islamic-places-atlas-site/">
 <meta property="og:image" content="https://alakhba110.github.io/islamic-places-atlas-site/assets/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="تاریخ اسلام، منزل به منزل؛ اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق">
+<meta property="og:image:alt" content="جغرافیای تاریخ اسلام؛ مکان‌ها، رویدادها و سفرها تا ۶۵۶ق، با متن منابع">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="atlas-mail" content="">
-<meta name="atlas-issues" content="https://github.com/alakhba110/islamic-places-atlas-site/issues/new">
+<meta name="atlas-issues" content="">
+<meta name="atlas-telegram" content="alakhba110 علی آخوندی">
 <!-- /name -->
-<link rel="preload" href="assets/fonts/vazirmatn-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/markazi-text-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/estedad-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/parastoo-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="quickwin/vendor/maplibre-gl-5.6.0.css">
 <link rel="stylesheet" href="assets/atlas.css">
 </head>
@@ -48,17 +49,22 @@
 </svg>
 
 <header class="bar">
-  <a class="brand" href="#" id="home">تاریخ اسلام، منزل به منزل</a>
-  <nav class="nav" aria-label="بخش‌های اطلس">
-    <button type="button" id="btn-journeys" aria-expanded="false" aria-controls="journeys"><svg class="i" aria-hidden="true"><use href="#i-route"/></svg><span>سفرها</span></button>
-    <button type="button" id="btn-layers" aria-expanded="false" aria-controls="layers"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span>دوره‌ها و لایه‌ها</span></button>
-    <button type="button" id="btn-about" aria-expanded="false" aria-controls="about"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><span>درباره</span></button>
+  <a class="brand" href="#" id="home">جغرافیای تاریخ اسلام</a>
+  <nav class="nav" aria-label="بخش‌ها">
+    <button type="button" id="btn-journeys" aria-expanded="false" aria-controls="journeys">سفرها</button>
+    <button type="button" data-theme="battle" aria-pressed="false">جنگ‌ها</button>
+    <button type="button" data-theme="grave" aria-pressed="false">قبور</button>
+    <button type="button" data-theme="sacred" aria-pressed="false">مسجدها و زیارتگاه‌ها</button>
+    <button type="button" data-theme="city" aria-pressed="false">شهرها</button>
+    <button type="button" data-theme="political" aria-pressed="false">رویدادهای سیاسی</button>
+    <button type="button" id="btn-layers" class="aside" aria-expanded="false" aria-controls="layers">راهنما</button>
+    <button type="button" id="btn-about" aria-expanded="false" aria-controls="about">درباره‌ی ما</button>
   </nav>
   <div class="search" role="search">
     <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
     <label class="sr" for="q">جست‌وجوی مکان، رویداد، سفر یا شخص</label>
     <input type="search" id="q" placeholder="کوفه، عاشورا، حضرت زینب…" autocomplete="off" aria-controls="hits" aria-describedby="hitsnote">
-    <span id="hitsnote" hidden>همه‌ی دوره‌ها جست‌وجو می‌شوند؛ انتخاب چیزی از دوره‌ی خاموش آن دوره را روشن می‌کند.</span>
+    <span id="hitsnote" hidden>همه‌ی دوره‌ها جست‌وجو می‌شوند.</span>
     <ul class="hits scroll" id="hits" aria-live="polite"></ul>
   </div>
 </header>
@@ -66,8 +72,8 @@
 
 <main>
   <section class="intro" id="intro" aria-label="آغاز">
-    <!-- title --><h1>تاریخ اسلام، منزل به منزل</h1><p class="sub-name">اطلس مکان‌ها، رویدادها و سفرها تا ۶۵۶ق</p><!-- /title -->
-    <p class="lead">هر جا که رویدادی از تاریخ اسلام تا سال ۶۵۶ق رخ داده، روی نقشه است؛ با متن عربی منبع، ترجمه‌ی فارسی و نشانی جلد و صفحه.</p>
+    <!-- title --><h1>جغرافیای تاریخ اسلام</h1><p class="sub-name">مکان‌ها، رویدادها و سفرها تا ۶۵۶ق، با متن منابع</p><!-- /title -->
+    <p class="lead">هر جا که رویدادی از تاریخ اسلام تا سال ۶۵۶ق رخ داده، روی نقشه است؛ هر کدام با ترجمه‌ی فارسی و نشانی جلد و صفحه.</p>
     <button class="btn main" id="start" type="button"><svg class="i" aria-hidden="true"><use href="#i-route"/></svg><span>سفر امام حسین (ع) را دنبال کنید</span></button>
     <div class="cities" id="cities"><span>یا شهری را باز کنید</span></div>
     <p class="status"><span id="draft">نقشه و متن‌ها در راه است…</span> <button type="button" id="why">یعنی چه؟</button></p>
@@ -93,16 +99,22 @@
   </section>
 
   <section class="sheet scroll" id="layers" aria-labelledby="h-layers" hidden>
-    <header><h2 id="h-layers">دوره‌ها و لایه‌ها</h2><button type="button" class="icon" data-close aria-label="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-    <section><div class="phases" id="phases" role="group" aria-label="دوره‌ها"></div></section>
-    <section><h3>کدام رویدادها دیده شوند</h3><div class="chips" id="chips"></div></section>
-    <section><h3>نشانه‌های نقشه</h3><div class="legend" id="legend"></div></section>
+    <header><h2 id="h-layers">راهنمای نقشه</h2><button type="button" class="icon" data-close aria-label="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+    <section><div class="legend" id="legend"></div></section>
   </section>
 
   <section class="sheet scroll" id="about" aria-labelledby="h-about" hidden>
-    <header><h2 id="h-about">درباره‌ی این اطلس</h2><button type="button" class="icon" data-close aria-label="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+    <header><h2 id="h-about">درباره‌ی ما</h2><button type="button" class="icon" data-close aria-label="بستن"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
     <p class="tostart"><button type="button" class="btn" id="tostart">بازگشت به صفحه‌ی آغاز</button></p>
-    <div class="in" id="method"></div>
+    <div class="in">
+      <p class="lede">دوست داشتیم از تاریخی که به ما رسیده تصویر روشن‌تری داشته باشیم.</p>
+      <p>در کتاب‌ها می‌خوانیم که کاروانی از شهری به شهری رفت یا جنگی در جایی درگرفت؛ ولی کمتر می‌بینیم آن شهر کجا بود، راه چقدر دراز بود و هم‌زمان در جاهای دیگر چه می‌گذشت. همه‌ی این‌ها را روی یک نقشه آوردیم تا بشود بهتر در تاریخ سفر کرد.</p>
+      <p>از هر جا که دوست دارید آغاز کنید: شهری را باز کنید، همراه امام حسین (ع) از مدینه تا کربلا بروید، یا یک دوره را از نوار پایین برگزینید و ببینید در آن روزگار کجا چه خبر بود. کنار هر رویداد، متن کتاب‌های کهن و ترجمه‌ی فارسی‌اش هم هست تا خودتان بخوانید و داوری کنید.</p>
+      <div id="people"><!-- people --><!-- /people --></div>
+      <p>متن‌ها با کمک هوش مصنوعی گردآوری و ترجمه شده و ممکن است خطا داشته باشد؛ پیش از نقل، به خود کتاب نگاه کنید.</p>
+      <div id="tellus"></div>
+      <details id="how"><summary>منابع، روش کار و کاستی‌ها</summary><div class="in2" id="method"></div></details>
+    </div>
   </section>
 </main>
 
@@ -126,8 +138,8 @@
 <script src="assets/atlas.js"></script>
 <!-- An old browser that cannot read the file above would show an empty blue page. -->
 <script>
-if (typeof rebuild !== "function") document.body.insertAdjacentHTML("beforeend", '<div class="stop"><p>این مرورگر برای نمایش اطلس قدیمی است.<br>آن را به‌روز کنید یا صفحه را با مرورگر دیگری مانند Chrome یا Firefox باز کنید.</p></div>');
+if (typeof rebuild !== "function") document.body.insertAdjacentHTML("beforeend", '<div class="stop"><p>این مرورگر برای نمایش این نقشه قدیمی است.<br>آن را به‌روز کنید یا صفحه را با مرورگر دیگری مانند Chrome یا Firefox باز کنید.</p></div>');
 </script>
-<noscript><div class="stop"><p>نمایش اطلس به JavaScript نیاز دارد. آن را در تنظیمات مرورگر روشن کنید و صفحه را دوباره باز کنید.</p></div></noscript>
+<noscript><div class="stop"><p>نمایش این نقشه به JavaScript نیاز دارد. آن را در تنظیمات مرورگر روشن کنید و صفحه را دوباره باز کنید.</p></div></noscript>
 </body>
 </html>
